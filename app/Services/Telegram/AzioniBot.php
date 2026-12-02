@@ -482,12 +482,8 @@ class AzioniBot
         if ($testo === '' || $s->isChiusa()) {
             return ['risposta' => 'Nota non salvata.', 'apri' => $s->id_segnalazione];
         }
-        $s->note()->create([
-            'testo' => $testo,
-            'id_utente' => $user->id,
-            'visibile_web' => false,
-            'visibile_impresa' => $user->hasRole('impresa'),
-        ]);
+        // 1.0.25: come dalla scheda web (visibilità + avvisi subito a chi segue il lavoro).
+        app(\App\Services\Segnalazioni\ScriviNota::class)->scrivi($s, $user, $testo);
 
         return ['risposta' => '📝 Nota aggiunta a #'.$s->id_segnalazione.'.', 'apri' => $s->id_segnalazione];
     }
