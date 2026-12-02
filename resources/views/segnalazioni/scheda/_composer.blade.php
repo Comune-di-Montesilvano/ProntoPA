@@ -13,23 +13,27 @@
     <x-input-error :messages="array_merge($errors->get('allegati'), $errors->get('allegati.*'))" />
     <x-pa.foto id="nota-foto" :mime="$mime" />
 
-    <div class="flex flex-wrap items-center gap-3">
-        @if($comune)
-            {{-- Selettore: scrive i due campi di sempre (visibile_web, visibile_impresa). --}}
-            <fieldset class="pa-vis" x-data="{ chi: 'comune' }">
-                <legend class="sr-only">Chi legge questa nota</legend>
-                <label :class="chi === 'comune' && 'is-on'"><input type="radio" class="sr-only" value="comune" x-model="chi" checked><span aria-hidden="true"><i class="fas fa-lock"></i></span>Solo il comune</label>
-                <label :class="chi === 'web' && 'is-on is-pub'"><input type="radio" class="sr-only" value="web" x-model="chi"><span aria-hidden="true"><i class="fas fa-eye"></i></span>La legge anche {{ $segnalazione->utente?->isSpid() ? 'la scuola' : 'chi ha segnalato' }}</label>
-                @if($segnalazione->id_appalto)
-                    <label :class="chi === 'ditta' && 'is-on is-pub'"><input type="radio" class="sr-only" value="ditta" x-model="chi"><span aria-hidden="true"><i class="fas fa-eye"></i></span>La legge anche la ditta</label>
-                    <input type="hidden" name="visibile_impresa" :value="chi === 'ditta' ? 1 : 0" value="0">
-                @endif
-                <input type="hidden" name="visibile_web" :value="chi === 'web' ? 1 : 0" value="0">
-            </fieldset>
-        @endif
-
-        <x-pa.btn type="submit" variant="primary" size="sm" class="ml-auto">{{ $comune ? 'Pubblica nota' : 'Invia al comune' }}</x-pa.btn>
-    </div>
+    @if($comune)
+        {{-- 1.0.23: il pulsante premuto è la destinazione (niente selettore da ricordare). --}}
+        <div class="flex flex-wrap items-center justify-end gap-2">
+            <x-pa.btn type="submit" name="destinazione" value="comune" size="sm" class="flex-1 justify-center sm:flex-none">
+                <span aria-hidden="true"><i class="fas fa-lock"></i></span> Nota interna
+            </x-pa.btn>
+            @if($segnalazione->id_appalto)
+                <x-pa.btn type="submit" name="destinazione" value="ditta" size="sm" class="flex-1 justify-center sm:flex-none">
+                    <span aria-hidden="true"><i class="fas fa-paper-plane"></i></span> Invia alla ditta
+                </x-pa.btn>
+            @endif
+            <x-pa.btn type="submit" name="destinazione" value="web" variant="primary" size="sm" class="flex-1 justify-center sm:flex-none">
+                <span aria-hidden="true"><i class="fas fa-paper-plane"></i></span> {{ $segnalazione->utente?->isSpid() ? 'Invia alla scuola' : 'Invia a chi ha segnalato' }}
+            </x-pa.btn>
+        </div>
+        <p class="pa-field-help m-0 text-right">La nota interna la legge solo il comune. «Invia»: parte subito un'email.</p>
+    @else
+        <div class="flex flex-wrap items-center gap-3">
+            <x-pa.btn type="submit" variant="primary" size="sm" class="ml-auto">Invia al comune</x-pa.btn>
+        </div>
+    @endif
     @if($comune)
         {{-- Gli allegati non hanno una visibilità propria: la scelta qui sopra vale solo per il testo. --}}
         <p class="pa-field-help m-0" :class="foto ? 'pa-testo-amber font-semibold' : ''">

@@ -417,6 +417,8 @@ class SegnalazioneController extends Controller
             'testo'            => ['required', 'string', 'max:2000'],
             'visibile_web'     => ['boolean'],
             'visibile_impresa' => ['boolean'],
+            // 1.0.23: il pulsante premuto (Nota interna / Invia alla scuola / Invia alla ditta).
+            'destinazione'     => ['nullable', 'in:comune,web,ditta'],
             ...CaricaAllegati::regole(),
         ], CaricaAllegati::messaggi());
 
@@ -428,7 +430,13 @@ class SegnalazioneController extends Controller
             // 1.0.23: se il lavoro ce l'ha una ditta, il messaggio arriva a lei e lo ritrova nella scheda.
             LetturaScheda::per($utente) === 'segnalante' => [true, Incaricato::eDitta($segnalazione)],
             LetturaScheda::per($utente) === 'lavoro'     => [false, false],
-            default => [(bool) ($data['visibile_web'] ?? false), (bool) ($data['visibile_impresa'] ?? false)],
+            // Pagina aperta prima della 1.0.23: senza `destinazione` valgono i due campi di prima.
+            default => match ($data['destinazione'] ?? null) {
+                'comune' => [false, false],
+                'web'    => [true, false],
+                'ditta'  => [false, (bool) $segnalazione->id_appalto],
+                default  => [(bool) ($data['visibile_web'] ?? false), (bool) ($data['visibile_impresa'] ?? false)],
+            },
         };
 
         $nota = $segnalazione->note()->create([

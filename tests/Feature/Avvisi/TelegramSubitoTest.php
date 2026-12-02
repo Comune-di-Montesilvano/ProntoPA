@@ -3,7 +3,6 @@
 namespace Tests\Feature\Avvisi;
 
 use App\Channels\TelegramChannel;
-use App\Models\Azione;
 use App\Models\NotaSegnalazione;
 use App\Models\Segnalazione;
 use App\Models\User;
