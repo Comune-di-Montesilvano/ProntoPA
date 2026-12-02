@@ -104,18 +104,13 @@ class RichiesteInformazioni
         }
 
         $fresca = $s->fresh();
-        $destinatari = collect([User::find($richiesta->id_utente)])->filter(fn (?User $u) => $u && $u->attivo !== false && $u->email);
-        if ($destinatari->isEmpty()) {
-            $destinatari = DestinatariComune::per($fresca);
+        // 1.0.23: a chi ce l'ha in carico adesso, più chi ha fatto la domanda (aspetta la risposta).
+        $destinatari = Incaricato::per($fresca, $autore);
+        $chiHaChiesto = User::find($richiesta->id_utente);
+        if ($chiHaChiesto && $chiHaChiesto->attivo !== false && $chiHaChiesto->email) {
+            $destinatari['utenti'] = $destinatari['utenti']->push($chiHaChiesto)->unique('id')->values();
         }
-        $operatore = $fresca->id_operatore_assegnato ? User::find($fresca->id_operatore_assegnato) : null;
-        if ($operatore && $operatore->attivo !== false && $operatore->email) {
-            $destinatari->push($operatore);
-        }
-        $destinatari = $destinatari->unique('id')->values();
-        if ($destinatari->isNotEmpty()) {
-            Notification::send($destinatari, new RispostaInformazioniNotification($fresca, (string) $autore->name, $nota?->testo));
-        }
+        Incaricato::inviaA($destinatari, new RispostaInformazioniNotification($fresca, (string) $autore->name, $nota?->testo));
         InviaWebhookOutbound::dispatch($fresca);
 
         return true;

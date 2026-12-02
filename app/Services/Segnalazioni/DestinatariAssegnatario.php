@@ -16,11 +16,16 @@ use Illuminate\Support\Collection;
  */
 class DestinatariAssegnatario
 {
-    /** @return array{utenti: Collection<int, User>, email: list<string>} */
-    public static function per(Segnalazione $segnalazione, ?User $escludi = null): array
+    /**
+     * `$stato`: stato da considerare al posto di quello attuale (es. in attesa di risposta, dove
+     * l'assegnatario resta quello di prima).
+     *
+     * @return array{utenti: Collection<int, User>, email: list<string>}
+     */
+    public static function per(Segnalazione $segnalazione, ?User $escludi = null, ?SegnalazioneStato $stato = null): array
     {
         $vuoto = ['utenti' => collect(), 'email' => []];
-        $stato = $segnalazione->statoEnum();
+        $stato ??= $segnalazione->statoEnum();
 
         $risultato = match ($stato) {
             SegnalazioneStato::ASSEGNATA_IMPRESA, SegnalazioneStato::PREVENTIVO_IN_ATTESA => self::ditta($segnalazione) ?? $vuoto,
