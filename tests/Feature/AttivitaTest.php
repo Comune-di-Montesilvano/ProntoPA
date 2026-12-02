@@ -272,18 +272,32 @@ class AttivitaTest extends TestCase
         $this->assertFalse($nota->visibile_web);
     }
 
-    public function test_nota_segnalante_forzata_visibile_web_e_avvisa_supervisori(): void
+    /** 1.0.23 (scelta A del committente): il lavoro ce l'ha la ditta, il messaggio va a lei e lo vede. */
+    public function test_nota_segnalante_forzata_visibile_web_e_va_alla_ditta_incaricata(): void
     {
         Notification::fake();
 
         $this->actingAs($this->segnalatore)->post(route('segnalazioni.nota', $this->s), [
-            'testo' => 'Ora non si chiude affatto', 'visibile_impresa' => '1',
+            'testo' => 'Ora non si chiude affatto', 'visibile_impresa' => '0',
         ])->assertRedirect();
 
         $nota = NotaSegnalazione::where('testo', 'Ora non si chiude affatto')->firstOrFail();
         $this->assertTrue($nota->visibile_web);
-        $this->assertFalse($nota->visibile_impresa);
-        Notification::assertSentTo($this->gestore, NotaDaEsternoNotification::class);
+        $this->assertTrue($nota->visibile_impresa);
+        Notification::assertSentTo($this->ditta, NotaDaEsternoNotification::class);
+        Notification::assertNotSentTo($this->gestore, NotaDaEsternoNotification::class);
+    }
+
+    public function test_nota_segnalante_senza_ditta_resta_nascosta_alla_ditta(): void
+    {
+        Notification::fake();
+        $this->s->update(['id_stato_segnalazione' => 1, 'id_appalto' => null]);
+
+        $this->actingAs($this->segnalatore)->post(route('segnalazioni.nota', $this->s), [
+            'testo' => 'Ancora rotta', 'visibile_impresa' => '1',
+        ])->assertRedirect();
+
+        $this->assertFalse(NotaSegnalazione::where('testo', 'Ancora rotta')->firstOrFail()->visibile_impresa);
     }
 
     public function test_nota_segnalante_avvisa_gestore_assegnatario_se_presente(): void
@@ -291,7 +305,7 @@ class AttivitaTest extends TestCase
         Notification::fake();
         $assegnatario = User::factory()->create(['supervisore_segnalazioni' => false]);
         $assegnatario->assignRole('gestore');
-        $this->s->update(['id_operatore_assegnato' => $assegnatario->id]);
+        $this->s->update(['id_stato_segnalazione' => 2, 'id_appalto' => null, 'id_operatore_assegnato' => $assegnatario->id]);
 
         $this->actingAs($this->segnalatore)->post(route('segnalazioni.nota', $this->s), ['testo' => 'Sollecito']);
 

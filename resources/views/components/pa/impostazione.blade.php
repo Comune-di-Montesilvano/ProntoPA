@@ -20,7 +20,11 @@
     $opzioni = match ($tipo) {
         'stato' => StatoSegnalazione::orderBy('id_stato')->pluck('descrizione', 'id_stato')->all(),
         'disco' => ['local' => 'Sul server', 's3' => 'S3 o compatibile'],
-        'ritmo' => ['ora' => "Ogni ora (in orario d'ufficio)", 'giorno' => 'Una volta al giorno, la mattina'],
+        'ritmo' => [
+            'due_ore' => "Ogni 2 ore (in orario d'ufficio)",
+            'due_volte' => 'Due volte al giorno (mattina e pomeriggio)',
+            'giorno' => 'Una volta al giorno, la mattina',
+        ],
         default => [],
     };
 

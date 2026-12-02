@@ -51,14 +51,11 @@ final class Sezioni
     public const AVVISI = [
         'digest_enabled'               => 'bool',
         'digest_ora'                   => 'ora',
-        'avvisi_ritmo_assegnazioni'    => 'ritmo',
-        'avvisi_ritmo_solleciti'       => 'ritmo',
-        'avvisi_ritmo_richieste'       => 'ritmo',
-        'avvisi_ritmo_lavoro'          => 'ritmo',
-        'avvisi_ritmo_scadenze'        => 'ritmo',
         'avvisi_ritmo_nuove'           => 'ritmo',
-        'avvisi_ritmo_inattivita'      => 'ritmo',
         'avvisi_ritmo_esiti'           => 'ritmo',
+        'avvisi_ritmo_scadenze'        => 'ritmo',
+        'avvisi_ritmo_inattivita'      => 'ritmo',
+        'avvisi_ora_pomeriggio'        => 'ora',
         'telegram_riepiloghi'          => 'bool',
     ];
 

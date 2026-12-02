@@ -7,6 +7,7 @@ use App\Notifications\Concerns\BuildsNotificationMailMessage;
 use App\Notifications\Concerns\DescriveSegnalazione;
 use App\Notifications\Riepilogo\Raggruppa;
 use App\Notifications\Riepilogo\Raggruppabile;
+use App\Notifications\Concerns\ConTelegram;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -16,6 +17,7 @@ use Illuminate\Support\Str;
 /** Chi ha segnalato ha risposto alla richiesta di informazioni: la segnalazione è tornata dov'era. */
 class RispostaInformazioniNotification extends Notification implements ShouldQueue, Raggruppabile
 {
+    use ConTelegram;
     use BuildsNotificationMailMessage;
     use DescriveSegnalazione;
     use Queueable;
@@ -56,13 +58,22 @@ class RispostaInformazioniNotification extends Notification implements ShouldQue
     }
 
     /** @return list<string> */
+    /** @return array{text: string} */
+    public function toTelegram(object $notifiable): array
+    {
+        $testo = '🔔 '.$this->motivoRiepilogo()."\n".$this->rigaRiepilogo($notifiable);
+
+        return ['text' => filled($this->testo) ? $testo."\n\n".\Illuminate\Support\Str::limit((string) $this->testo, 500) : $testo];
+    }
+
     public function via(object $notifiable): array
     {
-        return ['mail'];
+        return $this->canali($notifiable);
     }
 
     public function toMail(object $notifiable): MailMessage
     {
+        $interno = $notifiable instanceof \App\Models\User && ! $notifiable->hasRole('impresa');
         $id = $this->segnalazione->id_segnalazione;
 
         $mail = $this->senzaRisposta
@@ -76,7 +87,8 @@ class RispostaInformazioniNotification extends Notification implements ShouldQue
         $mail->line('La segnalazione è tornata dov\'era e la scadenza riparte.');
 
         return $this->riepilogoSegnalazione($mail, $this->segnalazione)
-            ->action('Apri segnalazione', route('segnalazioni.show', $id))
+            // Le ditte entrano solo via SPID: niente link diretto alla scheda.
+            ->action($interno ? 'Apri segnalazione' : 'Accedi con SPID o CIE', $interno ? route('segnalazioni.show', $id) : route('accesso'))
             ->salutation('ProntoPA');
     }
 }

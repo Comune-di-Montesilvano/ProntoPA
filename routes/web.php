@@ -121,6 +121,8 @@ Route::middleware('auth')->group(function () {
 
     Route::post('segnalazioni/{segnalazione}/nota', [SegnalazioneController::class, 'aggiungiNota'])
         ->name('segnalazioni.nota');
+    Route::delete('segnalazioni/{segnalazione}/note/{nota}', [SegnalazioneController::class, 'eliminaNota'])
+        ->name('segnalazioni.nota.elimina');
     Route::post('segnalazioni/{segnalazione}/sollecita', [SegnalazioneController::class, 'sollecita'])
         ->name('segnalazioni.sollecita');
     Route::post('segnalazioni/{segnalazione}/sollecito-segnalante', [SegnalazioneController::class, 'sollecitoSegnalante'])

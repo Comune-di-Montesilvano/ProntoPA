@@ -8,6 +8,7 @@ use App\Notifications\Concerns\BuildsNotificationMailMessage;
 use App\Notifications\Concerns\DescriveSegnalazione;
 use App\Notifications\Riepilogo\Raggruppa;
 use App\Notifications\Riepilogo\Raggruppabile;
+use App\Notifications\Concerns\ConTelegram;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -17,6 +18,7 @@ use Illuminate\Support\Str;
 /** Avvisa il comune che ditta o operaio hanno finito: resta da verificare e chiudere. */
 class FineLavoriNotification extends Notification implements ShouldQueue, Raggruppabile
 {
+    use ConTelegram;
     use BuildsNotificationMailMessage;
     use DescriveSegnalazione;
     use Queueable;
@@ -58,7 +60,7 @@ class FineLavoriNotification extends Notification implements ShouldQueue, Raggru
     /** @return list<string> */
     public function via(object $notifiable): array
     {
-        return ['mail'];
+        return $this->canali($notifiable);
     }
 
     public function toMail(object $notifiable): MailMessage

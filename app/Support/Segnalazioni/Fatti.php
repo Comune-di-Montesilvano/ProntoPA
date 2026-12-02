@@ -206,7 +206,7 @@ class Fatti
     private function risposte(): int
     {
         $autori = NotaSegnalazione::where('id_segnalazione', $this->s->id_segnalazione)
-            ->where('visibile_web', true)->whereNull('origine')
+            ->where('visibile_web', true)->whereNull('origine')->whereNull('eliminata_at')
             ->where('id_utente', '>', 0)->where('id_utente', '!=', (int) $this->s->id_utente_segnalazione)
             ->pluck('id_utente');
 

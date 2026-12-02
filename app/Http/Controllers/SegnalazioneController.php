@@ -10,6 +10,7 @@ use App\Models\Impostazione;
 use App\Models\NotaSegnalazione;
 use App\Models\Delega;
 use App\Models\Plesso;
+use App\Models\RichiestaInformazioni;
 use App\Models\Segnalazione;
 use App\Models\SlaConfigurazione;
 use App\Models\StoricoStatoSegnalazione;
@@ -19,6 +20,7 @@ use App\Notifications\SollecitoNotification;
 use App\Services\Segnalazioni\AccorpamentoService;
 use App\Services\Segnalazioni\DestinatariAssegnatario;
 use App\Services\Segnalazioni\DestinatariComune;
+use App\Services\Segnalazioni\Incaricato;
 use App\Services\Segnalazioni\FineLavoriService;
 use App\Models\Appalto;
 use App\Support\Segnalazioni\SediSegnalabili;
@@ -415,6 +417,8 @@ class SegnalazioneController extends Controller
             'testo'            => ['required', 'string', 'max:2000'],
             'visibile_web'     => ['boolean'],
             'visibile_impresa' => ['boolean'],
+            // 1.0.23: il pulsante premuto (Nota interna / Invia alla scuola / Invia alla ditta).
+            'destinazione'     => ['nullable', 'in:comune,web,ditta'],
             ...CaricaAllegati::regole(),
         ], CaricaAllegati::messaggi());
 
@@ -423,9 +427,16 @@ class SegnalazioneController extends Controller
         $utente = auth()->user();
         [$web, $impresa] = match (true) {
             $utente->hasRole('impresa')                  => [false, true],
-            LetturaScheda::per($utente) === 'segnalante' => [true, false],
+            // 1.0.23: se il lavoro ce l'ha una ditta, il messaggio arriva a lei e lo ritrova nella scheda.
+            LetturaScheda::per($utente) === 'segnalante' => [true, Incaricato::eDitta($segnalazione)],
             LetturaScheda::per($utente) === 'lavoro'     => [false, false],
-            default => [(bool) ($data['visibile_web'] ?? false), (bool) ($data['visibile_impresa'] ?? false)],
+            // Pagina aperta prima della 1.0.23: senza `destinazione` valgono i due campi di prima.
+            default => match ($data['destinazione'] ?? null) {
+                'comune' => [false, false],
+                'web'    => [true, false],
+                'ditta'  => [false, (bool) $segnalazione->id_appalto],
+                default  => [(bool) ($data['visibile_web'] ?? false), (bool) ($data['visibile_impresa'] ?? false)],
+            },
         };
 
         $nota = $segnalazione->note()->create([
@@ -556,18 +567,23 @@ class SegnalazioneController extends Controller
     }
 
     /** Chi ha il lavoro (delegati ditta, operaio, caposquadra) o, se nessuno, il comune. */
+    /**
+     * 1.0.23: elimina un messaggio scritto per sbaglio. Il testo si cancella, resta chi e quando
+     * (lo vede solo il comune). Le email già partite restano: lo dice la conferma nella scheda.
+     */
+    public function eliminaNota(Segnalazione $segnalazione, NotaSegnalazione $nota): RedirectResponse
+    {
+        abort_if((int) $nota->id_segnalazione !== (int) $segnalazione->id_segnalazione, 404);
+        $this->authorize('eliminaNota', [$segnalazione, $nota]);
+
+        $nota->forceFill(['testo' => '', 'eliminata_at' => now(), 'eliminata_da' => auth()->id()])->save();
+
+        return redirect(route('segnalazioni.show', $segnalazione).'#note')->with('success', 'Nota eliminata.');
+    }
+
     private function avvisaChiLaSegue(Segnalazione $segnalazione, User $mittente, SollecitoNotification $notifica): void
     {
-        $destinatari = DestinatariAssegnatario::per($segnalazione, $mittente);
-        if ($destinatari['utenti']->isEmpty() && $destinatari['email'] === []) {
-            $destinatari['utenti'] = DestinatariComune::per($segnalazione, $mittente);
-        }
-        if ($destinatari['utenti']->isNotEmpty()) {
-            Notification::send($destinatari['utenti'], $notifica);
-        }
-        foreach ($destinatari['email'] as $email) {
-            Notification::route('mail', $email)->notify($notifica);
-        }
+        Incaricato::invia($segnalazione, $notifica, $mittente);
     }
 
     // ── Stampa scheda ────────────────────────────────────────────────────────
@@ -849,7 +865,7 @@ class SegnalazioneController extends Controller
         }
 
         // Ultima risposta dell'ufficio a chi ha segnalato (mai il nome di chi l'ha scritta).
-        $risposta = $s->note()
+        $risposta = $s->note()->attive()
             ->where('visibile_web', true)
             ->whereIn('id_utente', User::role(['admin', 'gestore', 'operaio', 'impresa'])->select('users.id'))
             ->reorder('data', 'desc')->first();
@@ -974,7 +990,9 @@ class SegnalazioneController extends Controller
         $notification = new NuovaNotaSegnalazione($segnalazione, $nota);
         $attoreId = auth()->id();
 
-        if ($nota->visibile_impresa && $segnalazione->id_appalto) {
+        // La nota di chi ha segnalato la riceve la ditta come messaggio da esterno (sotto), non due volte.
+        $daSegnalante = auth()->user() && LetturaScheda::per(auth()->user()) === 'segnalante';
+        if ($nota->visibile_impresa && $segnalazione->id_appalto && ! $daSegnalante) {
             $appalto = $segnalazione->appalto()->with('impresa')->first();
             if ($appalto?->id_impresa) {
                 $destinatari = User::role('impresa')
@@ -995,14 +1013,29 @@ class SegnalazioneController extends Controller
         }
 
         $attore = auth()->user();
-        if ($attore && LetturaScheda::per($attore) !== 'gestore') {
-            $mittente = $attore->hasRole('impresa')
-                ? ($attore->impresa->ragione_sociale ?? $attore->name)
-                : $attore->name;
-            $comune = DestinatariComune::per($segnalazione, $attore);
-            if ($comune->isNotEmpty()) {
-                Notification::send($comune, new NotaDaEsternoNotification($segnalazione, $nota, (string) $mittente));
-            }
+        if (! $attore || LetturaScheda::per($attore) === 'gestore') {
+            return;
+        }
+        // Risposta a una richiesta di informazioni: l'avviso è già partito (RispostaInformazioniNotification).
+        if (RichiestaInformazioni::where('id_nota_risposta', $nota->id_nota)->exists()) {
+            return;
+        }
+        $mittente = $attore->hasRole('impresa')
+            ? ($attore->impresa->ragione_sociale ?? $attore->name)
+            : $attore->name;
+        $avviso = new NotaDaEsternoNotification($segnalazione, $nota, (string) $mittente);
+
+        // 1.0.23: chi ha segnalato scrive a chi ce l'ha in carico adesso; operaio e ditta al gestore
+        // che ha assegnato il lavoro (altrimenti al comune).
+        if (LetturaScheda::per($attore) === 'segnalante') {
+            Incaricato::invia($segnalazione, $avviso, $attore);
+
+            return;
+        }
+        $gestore = Incaricato::gestoreDelPassaggio($segnalazione);
+        $comune = $gestore && $gestore->id !== $attore->id ? collect([$gestore]) : DestinatariComune::per($segnalazione, $attore);
+        if ($comune->isNotEmpty()) {
+            Notification::send($comune, $avviso);
         }
     }
 

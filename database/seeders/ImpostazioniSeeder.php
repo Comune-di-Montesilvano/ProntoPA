@@ -407,17 +407,23 @@ class ImpostazioniSeeder extends Seeder
         }
     }
 
-    /** Ritmo di invio per categoria di avviso: default in Categorie::DEFAULT. */
+    /** Ritmo di invio per categoria di avviso configurabile: default in Categorie::DEFAULT (1.0.23). */
     private function ritmiAvvisi(): array
     {
-        $righe = [];
+        $righe = [[
+            'chiave'      => 'avvisi_ora_pomeriggio',
+            'valore'      => '14:00',
+            'tipo'        => 'text',
+            'gruppo'      => 'avvisi',
+            'descrizione' => 'Ora del riepilogo del pomeriggio (ritmo «due volte al giorno»), HH:MM',
+        ]];
         foreach (Categorie::DEFAULT as $categoria => $ritmo) {
             $righe[] = [
                 'chiave'      => "avvisi_ritmo_$categoria",
                 'valore'      => $ritmo,
                 'tipo'        => 'text',
                 'gruppo'      => 'avvisi',
-                'descrizione' => 'Ritmo degli avvisi «' . Categorie::etichetta($categoria) . '»: ora (ogni ora in orario d\'ufficio) o giorno (la mattina)',
+                'descrizione' => 'Ritmo degli avvisi «' . Categorie::etichetta($categoria) . '»: due_ore, due_volte o giorno',
             ];
         }
 

@@ -129,7 +129,7 @@ class SalvaImpostazioni
                 'segreto', 'segreto_cifrato' => ['nullable', 'string', 'max:500'],
                 'stato'    => ['nullable', 'integer', 'exists:db_stato_segnalazioni,id_stato'],
                 'disco'    => ['required', 'in:local,s3'],
-                'ritmo'    => ['required', 'in:ora,giorno'],
+                'ritmo'    => ['required', 'in:due_ore,due_volte,giorno'],
                 default   => null, // bool, orario, patrono: sotto
             };
             if ($regola !== null) {

@@ -8,6 +8,7 @@ use App\Notifications\Concerns\BuildsNotificationMailMessage;
 use App\Notifications\Concerns\DescriveSegnalazione;
 use App\Notifications\Riepilogo\Raggruppa;
 use App\Notifications\Riepilogo\Raggruppabile;
+use App\Notifications\Concerns\ConTelegram;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -17,6 +18,7 @@ use Illuminate\Support\Str;
 /** Il comune, o chi ha aperto la segnalazione, chiede a chi ha il lavoro un aggiornamento. */
 class SollecitoNotification extends Notification implements ShouldQueue, Raggruppabile
 {
+    use ConTelegram;
     use BuildsNotificationMailMessage;
     use DescriveSegnalazione;
     use Queueable;
@@ -56,7 +58,7 @@ class SollecitoNotification extends Notification implements ShouldQueue, Raggrup
     /** @return list<string> */
     public function via(object $notifiable): array
     {
-        return ['mail'];
+        return $this->canali($notifiable);
     }
 
     public function toMail(object $notifiable): MailMessage

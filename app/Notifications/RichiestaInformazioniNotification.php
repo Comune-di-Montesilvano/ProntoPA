@@ -9,6 +9,7 @@ use Carbon\CarbonInterface;
 use App\Notifications\Riepilogo\Raggruppa;
 use App\Notifications\Riepilogo\Raggruppabile;
 use App\Enums\SegnalazioneStato;
+use App\Notifications\Concerns\ConTelegram;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -18,6 +19,7 @@ use Illuminate\Support\Str;
 /** Il comune chiede informazioni a chi ha segnalato: rispondere fa ripartire il lavoro. */
 class RichiestaInformazioniNotification extends Notification implements ShouldQueue, Raggruppabile
 {
+    use ConTelegram;
     use BuildsNotificationMailMessage;
     use DescriveSegnalazione;
     use Queueable;
@@ -60,7 +62,7 @@ class RichiestaInformazioniNotification extends Notification implements ShouldQu
     /** @return list<string> */
     public function via(object $notifiable): array
     {
-        return ['mail'];
+        return $this->canali($notifiable);
     }
 
     public function toMail(object $notifiable): MailMessage

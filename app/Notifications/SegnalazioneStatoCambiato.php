@@ -26,11 +26,16 @@ class SegnalazioneStatoCambiato extends Notification implements ShouldQueue, Rag
         public readonly Segnalazione $segnalazione,
         public readonly Azione       $azione,
         public readonly User         $attore,
-    ) {}
+    ) {
+        $this->terminale = $segnalazione->statoEnum()->isTerminale();
+    }
+
+    /** Stato raggiunto terminale (1.0.23): esito in riepilogo; altrimenti lavoro in corso, subito. */
+    public bool $terminale = false;
 
     public function categoriaRiepilogo(): string
     {
-        return 'esiti';
+        return $this->terminale ? 'esiti' : 'lavoro';
     }
 
     public function segnalazioneRiepilogo(): int

@@ -7,63 +7,81 @@ use App\Models\AvvisoInAttesa;
 use App\Models\Impostazione;
 use App\Models\Impresa;
 use App\Models\User;
-use App\Services\Sla\CalendarioUfficio;
+use App\Support\Avvisi\Categorie;
 use App\Support\Avvisi\ProssimoGiro;
 use Illuminate\Console\Command;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
- * Giro del riepilogo degli avvisi. `ora`: ogni ora piena in orario d'ufficio e alla chiusura;
- * `giorno`: al mattino dei giorni lavorativi, con gli avvisi di entrambi i ritmi e il quadro di oggi.
- * Per destinatario prenota le righe (`giro`) e accoda un job: un giro concorrente non le riprende.
+ * Giro del riepilogo degli avvisi (1.0.23). Schedulato ogni 15 minuti: decide da sé quali giri cadono
+ * adesso (`ProssimoGiro::giriAl`): mattino (tutti i ritmi + quadro), pomeriggio (due volte al giorno e
+ * ogni 2 ore), ogni 2 ore. Per destinatario prenota le righe (`giro`) e accoda un job: un giro
+ * concorrente non le riprende. Righe rimaste col ritmo `ora` (prima della 1.0.23) = ogni 2 ore.
  */
 class InviaAvvisi extends Command
 {
-    protected $signature = 'avvisi:invia {--ritmo=ora : ora | giorno} {--forza : salta il controllo dell\'orario d\'ufficio}';
+    protected $signature = 'avvisi:invia {--giro= : giorno | due_volte | due_ore (solo per prove, a qualunque ora)} {--forza : invia tutti i ritmi subito, quadro compreso}';
 
-    protected $description = 'Invia il riepilogo degli avvisi in attesa (orario o del mattino)';
+    protected $description = 'Invia il riepilogo degli avvisi in attesa (decide da sé quali giri cadono adesso)';
 
     private const GIORNI_CONSERVAZIONE = 30;
 
     /** Prenotazione di un job mai concluso (worker ucciso): oltre, le righe tornano libere. */
     private const ORE_PRENOTAZIONE = 3;
 
+    private const GIRI = [
+        Categorie::RITMO_GIORNO    => [Categorie::RITMO_GIORNO, Categorie::RITMO_DUE_VOLTE, Categorie::RITMO_DUE_ORE],
+        Categorie::RITMO_DUE_VOLTE => [Categorie::RITMO_DUE_VOLTE, Categorie::RITMO_DUE_ORE],
+        Categorie::RITMO_DUE_ORE   => [Categorie::RITMO_DUE_ORE],
+    ];
+
     public function handle(): int
     {
-        $ritmo = (string) $this->option('ritmo');
-        if (! in_array($ritmo, ['ora', 'giorno'], true)) {
-            $this->error('Ritmo non valido: usa ora o giorno.');
+        $giro = $this->option('giro');
+        if ($this->option('forza')) {
+            $ritmi = self::GIRI[Categorie::RITMO_GIORNO];
+        } elseif ($giro !== null) {
+            if (! isset(self::GIRI[$giro])) {
+                $this->error('Giro non valido: usa giorno, due_volte o due_ore.');
 
-            return self::INVALID;
+                return self::INVALID;
+            }
+            $ritmi = self::GIRI[$giro];
+        } else {
+            $ritmi = ProssimoGiro::daImpostazioni()->giriAl($this->quartoDOra());
         }
 
-        if (! $this->option('forza') && ! $this->momentoGiusto($ritmo)) {
-            $this->info('Fuori orario: nessun invio.');
+        if ($ritmi === []) {
+            $this->info('Nessun giro adesso.');
             $this->pulisci();
 
             return self::SUCCESS;
         }
 
-        $mattino = $ritmo === 'giorno';
+        $mattino = in_array(Categorie::RITMO_GIORNO, $ritmi, true);
+        if (in_array(Categorie::RITMO_DUE_ORE, $ritmi, true)) {
+            $ritmi[] = Categorie::RITMO_ORA_LEGACY;
+        }
         $accodati = 0;
 
         $righe = AvvisoInAttesa::query()->inAttesa()->whereNull('giro')
-            ->whereIn('ritmo', $mattino ? ['ora', 'giorno'] : ['ora'])
+            ->whereIn('ritmo', $ritmi)
             ->get(['id', 'destinatario_tipo', 'id_utente', 'email']);
 
         $chiavi = [];
         foreach ($righe->groupBy(fn (AvvisoInAttesa $r) => $r->chiaveDestinatario()) as $chiave => $gruppo) {
             $chiave = (string) $chiave;
-            $giro = (string) Str::uuid();
+            $uuid = (string) Str::uuid();
             $prenotate = AvvisoInAttesa::query()->whereIn('id', $gruppo->pluck('id')->all())
                 ->whereNull('giro')->inAttesa()
-                ->update(['giro' => $giro]);
+                ->update(['giro' => $uuid]);
             if ($prenotate === 0) {
                 continue; // già prese da un giro concorrente: il quadro, se serve, parte sotto
             }
             $chiavi[$chiave] = true;
-            InviaRiepilogo::dispatch($giro, $chiave, $mattino && $this->primoQuadroDiOggi($chiave));
+            InviaRiepilogo::dispatch($uuid, $chiave, $mattino && $this->primoQuadroDiOggi($chiave));
             $accodati++;
         }
 
@@ -84,29 +102,15 @@ class InviaAvvisi extends Command
         return self::SUCCESS;
     }
 
-    private function momentoGiusto(string $ritmo): bool
+    /**
+     * Adesso, al quarto d'ora: con `schedule:run; sleep 60` e runInBackground il comando può partire il
+     * minuto dopo quello schedulato, e il giro non va perso.
+     */
+    private function quartoDOra(): Carbon
     {
-        $calendario = CalendarioUfficio::daImpostazioni();
-        // Al quarto d'ora: con `schedule:run; sleep 60` e runInBackground il comando può partire
-        // il minuto dopo quello schedulato, e il giro non va perso.
         $adesso = now()->setTimezone((string) config('app.timezone'))->startOfMinute();
-        $adesso->setTime($adesso->hour, intdiv($adesso->minute, 15) * 15);
-        $fascia = $calendario->fascia($adesso);
-        if ($fascia === null) {
-            return false;
-        }
-        if ($ritmo === 'giorno') {
-            return true;
-        }
 
-        $giri = ProssimoGiro::daImpostazioni();
-        // All'ora del mattino parte solo il giro del mattino, che prende anche gli avvisi orari:
-        // altrimenti due email a pochi minuti, e la seconda senza quadro.
-        if ($giri->mattino($adesso->copy()->subMinute())?->equalTo($adesso)) {
-            return false;
-        }
-
-        return $giri->eOrarioDelGiro($adesso);
+        return $adesso->setTime($adesso->hour, intdiv($adesso->minute, 15) * 15);
     }
 
     /** Una sola volta al giorno per destinatario, anche se il giro del mattino viene rilanciato. */

@@ -4,6 +4,25 @@ Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.0.0/).
 Per il dettaglio funzionalità per release vedi [TODO.md](TODO.md) (roadmap
 completata) e [PIANO-SVILUPPO.md](PIANO-SVILUPPO.md) (piano/motivazioni).
 
+## [1.0.23] - 2026-12-02
+
+### Modificato
+- Avvisi: chi ha la segnalazione in carico **in quel momento** riceve subito (email e, se collegato,
+  Telegram) messaggi della scuola, solleciti, assegnazioni, rimandi, fine lavori e risposte alle
+  richieste di informazioni. Se il lavoro è dell'operaio o della squadra arriva a loro, non al gestore;
+  se è di una ditta arriva alla ditta, che ritrova il messaggio nella scheda.
+- Le note di operai e ditte arrivano subito al gestore che ha assegnato il lavoro.
+- Nuove segnalazioni a priorità alta o critica: avviso immediato ai gestori della tipologia.
+- Restano nel riepilogo solo nuove segnalazioni (ogni 2 ore in orario d'ufficio), chiusure, scadenze e
+  inattività (due volte al giorno: mattina e pomeriggio, ora del pomeriggio in Regole di lavoro → Avvisi).
+- Scheda: al posto del selettore «chi legge», tre pulsanti: **Nota interna**, **Invia alla ditta**,
+  **Invia alla scuola** (o «a chi ha segnalato»). «Invia» manda subito l'email.
+
+### Aggiunto
+- Eliminare una nota scritta per sbaglio (chi l'ha scritta, un supervisore o un amministratore). Il comune
+  vede nella storia «ha eliminato una nota»; scuola e ditta non vedono più nulla. Le email già partite
+  restano. Le note automatiche (scadenze, solleciti, richieste) non si eliminano.
+
 ## [1.0.22] - 2026-12-02
 
 ### Corretto

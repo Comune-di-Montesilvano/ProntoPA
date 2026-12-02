@@ -61,15 +61,16 @@ class TracciaNotificheTest extends TestCase
     }
 
     /** Il sollecito non parte subito: resta in attesa del riepilogo, una riga per destinatario. */
-    public function test_sollecito_in_attesa_per_utente_e_email_aziendale(): void
+    /** 1.0.23: il sollecito è lavoro in corso, parte subito a persona della ditta ed email aziendale. */
+    public function test_sollecito_parte_subito_a_utente_e_email_aziendale(): void
     {
         $this->actingAs($this->gestore)->post(route('segnalazioni.sollecita', $this->s), ['testo' => 'aggiornare'])->assertRedirect();
 
-        $righe = AvvisoInAttesa::where('id_segnalazione', $this->s->id_segnalazione)->where('tipo', 'SollecitoNotification')->get();
-        $this->assertTrue($righe->contains(fn ($r) => $r->destinatario_tipo === 'utente' && (int) $r->id_utente === $this->ditta->id));
-        $this->assertTrue($righe->contains(fn ($r) => $r->destinatario_tipo === 'email' && $r->email === 'ufficio@ediladriatica.it'));
+        $this->assertFalse(AvvisoInAttesa::where('tipo', 'SollecitoNotification')->exists(), 'niente riepilogo');
+        $righe = NotificaSegnalazione::where('id_segnalazione', $this->s->id_segnalazione)->where('tipo', 'SollecitoNotification')->get();
         $this->assertSame(1, $righe->where('id_utente', $this->ditta->id)->count(), 'una riga sola: listener registrato una volta');
-        $this->assertFalse(NotificaSegnalazione::where('tipo', 'SollecitoNotification')->exists(), 'non ancora inviato');
+        $this->assertTrue($righe->contains(fn ($r) => (int) $r->id_utente === 0));
+        $this->assertContains('mail', $righe->pluck('canale')->all());
     }
 
     /** Dopo il giro l'avviso singolo parte come l'originale: tipo e canale di sempre, una riga sola. */

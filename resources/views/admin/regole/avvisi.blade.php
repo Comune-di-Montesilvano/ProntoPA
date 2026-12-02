@@ -10,10 +10,16 @@
         <x-pa.impostazione chiave="digest_ora" tipo="ora" etichetta="Ora di invio" />
 
         <h2 class="text-sm font-semibold text-gray-800 pt-2">Quanto spesso</h2>
-        <p class="text-xs text-gray-500">Gli avvisi di ogni tipo vengono raccolti in un unico riepilogo, con il ritmo scelto qui.</p>
-        @foreach(\App\Support\Avvisi\Categorie::ORDINE as $categoria)
+        <p class="text-xs text-gray-500">
+            Assegnazioni, solleciti, richieste di informazioni e messaggi partono subito a chi ha la segnalazione
+            in carico. Le nuove segnalazioni con priorità alta o critica partono subito. Il resto viene raccolto
+            in un unico riepilogo, con il ritmo scelto qui.
+        </p>
+        @foreach(\App\Support\Avvisi\Categorie::CONFIGURABILI as $categoria)
             <x-pa.impostazione :chiave="'avvisi_ritmo_' . $categoria" tipo="ritmo" :etichetta="\App\Support\Avvisi\Categorie::etichetta($categoria)" />
         @endforeach
+        <x-pa.impostazione chiave="avvisi_ora_pomeriggio" tipo="ora" etichetta="Ora del riepilogo del pomeriggio"
+            aiuto="Per il ritmo «due volte al giorno»: la mattina parte all'ora del quadro." />
 
         <h2 class="text-sm font-semibold text-gray-800 pt-2">Avvisi su Telegram</h2>
         <x-pa.impostazione chiave="telegram_riepiloghi" tipo="bool" etichetta="Manda i riepiloghi anche su Telegram" />

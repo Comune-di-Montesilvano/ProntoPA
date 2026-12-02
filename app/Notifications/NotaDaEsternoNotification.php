@@ -8,6 +8,7 @@ use App\Notifications\Concerns\BuildsNotificationMailMessage;
 use App\Notifications\Concerns\DescriveSegnalazione;
 use App\Notifications\Riepilogo\Raggruppa;
 use App\Notifications\Riepilogo\Raggruppabile;
+use App\Notifications\Concerns\ConTelegram;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -17,6 +18,7 @@ use Illuminate\Support\Str;
 /** Avvisa il comune che la ditta o chi ha segnalato ha scritto sulla segnalazione. */
 class NotaDaEsternoNotification extends Notification implements ShouldQueue, Raggruppabile
 {
+    use ConTelegram;
     use BuildsNotificationMailMessage;
     use DescriveSegnalazione;
     use Queueable;
@@ -50,17 +52,27 @@ class NotaDaEsternoNotification extends Notification implements ShouldQueue, Rag
 
     public function ancoraValida(object $notifiable): bool
     {
-        return $this->segnalazioneEsiste();
+        // Nota eliminata nel frattempo (1.0.23): niente avviso.
+        return $this->segnalazioneEsiste()
+            && \App\Models\NotaSegnalazione::whereKey($this->nota->id_nota)->whereNull('eliminata_at')->exists();
     }
 
     /** @return list<string> */
+    /** @return array{text: string} */
+    public function toTelegram(object $notifiable): array
+    {
+        return ['text' => '🔔 '.$this->motivoRiepilogo()."\n".$this->rigaRiepilogo($notifiable)
+            ."\n\n".\Illuminate\Support\Str::limit((string) $this->nota->testo, 500)];
+    }
+
     public function via(object $notifiable): array
     {
-        return ['mail'];
+        return $this->canali($notifiable);
     }
 
     public function toMail(object $notifiable): MailMessage
     {
+        $interno = $notifiable instanceof \App\Models\User && ! $notifiable->hasRole('impresa');
         $id = $this->segnalazione->id_segnalazione;
 
         $mail = $this->baseMailMessage($this->oggettoSegnalazione($this->segnalazione, 'Nuovo messaggio'))
@@ -68,7 +80,8 @@ class NotaDaEsternoNotification extends Notification implements ShouldQueue, Rag
             ->line(Str::limit($this->nota->testo, 500));
 
         return $this->riepilogoSegnalazione($mail, $this->segnalazione)
-            ->action('Apri segnalazione', route('segnalazioni.show', $id))
+            // Le ditte entrano solo via SPID: niente link diretto alla scheda.
+            ->action($interno ? 'Apri segnalazione' : 'Accedi con SPID o CIE', $interno ? route('segnalazioni.show', $id) : route('accesso'))
             ->salutation('ProntoPA');
     }
 }
