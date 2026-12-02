@@ -52,7 +52,9 @@ class NotaDaEsternoNotification extends Notification implements ShouldQueue, Rag
 
     public function ancoraValida(object $notifiable): bool
     {
-        return $this->segnalazioneEsiste();
+        // Nota eliminata nel frattempo (1.0.23): niente avviso.
+        return $this->segnalazioneEsiste()
+            && \App\Models\NotaSegnalazione::whereKey($this->nota->id_nota)->whereNull('eliminata_at')->exists();
     }
 
     /** @return list<string> */

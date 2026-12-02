@@ -52,6 +52,18 @@
                                 </div>
                                 @if($voce['testo'] !== null)<p>{{ $voce['testo'] }}</p>@endif
                                 @if($voce['nota'] !== null)<p>{{ $voce['nota'] }}</p>@endif
+                                @if(($notaVoce = $voce['da_nota'] ?? null) && auth()->user()?->can('eliminaNota', [$segnalazione, $notaVoce]))
+                                    @php
+                                        $domanda = ($notaVoce->visibile_web || $notaVoce->visibile_impresa)
+                                            ? "L'email è già stata inviata: la nota sparisce solo dalla scheda. Eliminarla?"
+                                            : 'Eliminare la nota?';
+                                    @endphp
+                                    <form method="POST" action="{{ route('segnalazioni.nota.elimina', [$segnalazione, $notaVoce]) }}"
+                                          class="mt-1 text-right" onsubmit="return confirm(@js($domanda))">
+                                        @csrf @method('DELETE')
+                                        <button type="submit" class="text-xs text-[var(--slate-500)] underline hover:text-[var(--rose)]">Elimina</button>
+                                    </form>
+                                @endif
                             </div>
                         @else
                             <p class="pa-storia-fatto">

@@ -19,7 +19,7 @@ use Illuminate\Support\Collection;
  * raccontata secondo chi la legge: il segnalante vede "l'ufficio" e non i nomi,
  * ditta e operaio vedono solo da quando il lavoro è arrivato a loro.
  *
- * @phpstan-type Voce array{quando: Carbon, autore: string, iniziali: string, tipo: string, forma: string, stato: ?SegnalazioneStato, testo: ?string, nota: ?string, frase: string, letta_da: ?string, allegato: ?AllegatoSegnalazione}
+ * @phpstan-type Voce array{quando: Carbon, autore: string, iniziali: string, tipo: string, forma: string, stato: ?SegnalazioneStato, testo: ?string, nota: ?string, frase: string, letta_da: ?string, allegato: ?AllegatoSegnalazione, da_nota: ?NotaSegnalazione}
  */
 class Attivita
 {
@@ -72,6 +72,13 @@ class Attivita
                 continue;
             }
             $altre[] = $this->daNota($nota);
+        }
+        // Note eliminate (1.0.23): al comune resta la traccia, senza testo; agli altri niente.
+        if ($this->lettura === 'gestore') {
+            foreach ($this->segnalazione->note()->whereNotNull('eliminata_at')->get() as $nota) {
+                $altre[] = $this->voce($nota->eliminata_at, (int) $nota->eliminata_da, 'nota', null,
+                    'ha eliminato una nota', forma: 'passaggio');
+            }
         }
         foreach ($this->segnalazione->allegati()->get() as $allegato) {
             $altre[] = $this->daAllegato($allegato);
@@ -154,7 +161,7 @@ class Attivita
     {
         $lettaDa = $this->lettaDa($nota);
         if ($this->lettura === 'segnalante') {
-            return $this->voce($nota->data, (int) $nota->id_utente, 'nota', $nota->testo, 'ha scritto', lettaDa: null);
+            return $this->voce($nota->data, (int) $nota->id_utente, 'nota', $nota->testo, 'ha scritto', lettaDa: null, daNota: $nota);
         }
 
         $senza = $nota->testoSenzaPrefisso();
@@ -174,7 +181,7 @@ class Attivita
                 'ha chiesto informazioni a '.$this->chiHaSegnalato(), forma: 'passaggio', nota: (string) $nota->testo, lettaDa: $lettaDa),
             NotaSegnalazione::ORIGINE_INTEGRAZIONE => $this->voce($nota->data, (int) $nota->id_utente, 'nota', $nota->testo,
                 'ha aggiunto informazioni', lettaDa: $lettaDa),
-            default => $this->voce($nota->data, (int) $nota->id_utente, 'nota', $nota->testo, $this->fraseMessaggio($nota), lettaDa: $lettaDa),
+            default => $this->voce($nota->data, (int) $nota->id_utente, 'nota', $nota->testo, $this->fraseMessaggio($nota), lettaDa: $lettaDa, daNota: $nota),
         };
     }
 
@@ -363,6 +370,7 @@ class Attivita
         mixed $quando, int $idAutore, string $tipo, ?string $testo, string $frase,
         string $forma = 'messaggio', ?SegnalazioneStato $stato = null, ?string $nota = null,
         ?string $lettaDa = null, ?AllegatoSegnalazione $allegato = null, ?string $nomeAutore = null,
+        ?NotaSegnalazione $daNota = null,
     ): array {
         $autore = $nomeAutore ?? $this->nomeAutore($idAutore);
 
@@ -378,6 +386,7 @@ class Attivita
             'frase' => $frase,
             'letta_da' => $lettaDa,
             'allegato' => $allegato,
+            'da_nota' => $daNota,
         ];
     }
 

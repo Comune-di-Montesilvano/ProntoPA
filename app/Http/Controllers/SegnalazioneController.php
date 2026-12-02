@@ -567,6 +567,20 @@ class SegnalazioneController extends Controller
     }
 
     /** Chi ha il lavoro (delegati ditta, operaio, caposquadra) o, se nessuno, il comune. */
+    /**
+     * 1.0.23: elimina un messaggio scritto per sbaglio. Il testo si cancella, resta chi e quando
+     * (lo vede solo il comune). Le email già partite restano: lo dice la conferma nella scheda.
+     */
+    public function eliminaNota(Segnalazione $segnalazione, NotaSegnalazione $nota): RedirectResponse
+    {
+        abort_if((int) $nota->id_segnalazione !== (int) $segnalazione->id_segnalazione, 404);
+        $this->authorize('eliminaNota', [$segnalazione, $nota]);
+
+        $nota->forceFill(['testo' => '', 'eliminata_at' => now(), 'eliminata_da' => auth()->id()])->save();
+
+        return redirect(route('segnalazioni.show', $segnalazione).'#note')->with('success', 'Nota eliminata.');
+    }
+
     private function avvisaChiLaSegue(Segnalazione $segnalazione, User $mittente, SollecitoNotification $notifica): void
     {
         Incaricato::invia($segnalazione, $notifica, $mittente);
@@ -851,7 +865,7 @@ class SegnalazioneController extends Controller
         }
 
         // Ultima risposta dell'ufficio a chi ha segnalato (mai il nome di chi l'ha scritta).
-        $risposta = $s->note()
+        $risposta = $s->note()->attive()
             ->where('visibile_web', true)
             ->whereIn('id_utente', User::role(['admin', 'gestore', 'operaio', 'impresa'])->select('users.id'))
             ->reorder('data', 'desc')->first();

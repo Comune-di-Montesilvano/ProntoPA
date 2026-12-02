@@ -44,7 +44,28 @@ class NotaSegnalazione extends Model
 
     protected $fillable = [
         'id_segnalazione', 'testo', 'id_utente', 'visibile_web', 'visibile_impresa', 'origine',
+        'eliminata_at', 'eliminata_da',
     ];
+
+    /**
+     * Si elimina solo un messaggio scritto da una persona (1.0.23): non le note automatiche
+     * (scadenza, sollecito, rimando, richiesta…) né le integrazioni, che sono parte della storia.
+     */
+    public function eliminabile(): bool
+    {
+        return $this->eliminata_at === null && (int) $this->id_utente > 0 && $this->origine === null;
+    }
+
+    public function eliminata(): bool
+    {
+        return $this->eliminata_at !== null;
+    }
+
+    /** @param  Builder<NotaSegnalazione>  $query */
+    public function scopeAttive(Builder $query): void
+    {
+        $query->whereNull('eliminata_at');
+    }
 
     public static function origineDaTesto(string $testo): ?string
     {
@@ -92,6 +113,7 @@ class NotaSegnalazione extends Model
             'data'             => 'datetime',
             'visibile_web'     => 'boolean',
             'visibile_impresa' => 'boolean',
+            'eliminata_at'     => 'datetime',
         ];
     }
 
@@ -108,12 +130,15 @@ class NotaSegnalazione extends Model
     /**
      * Note che l'utente può leggere. Il personale del comune le vede tutte;
      * la ditta quelle "visibile impresa" e quelle scritte dalla propria ditta;
-     * chiunque altro (segnalanti) quelle "visibile web" e le proprie.
+     * chiunque altro (segnalanti) quelle "visibile web" e le proprie. Mai le eliminate (la traccia
+     * per il comune la aggiunge `Attivita`).
      *
      * @param  Builder<NotaSegnalazione>  $query
      */
     public function scopeVisibiliA(Builder $query, User $user): void
     {
+        $query->whereNull('eliminata_at');
+
         if ($user->isAdmin() || $user->isGestore() || $user->hasAnyRole(['admin', 'gestore', 'operaio'])) {
             return;
         }

@@ -242,6 +242,19 @@ class SegnalazionePolicy
         return false;
     }
 
+    /** 1.0.23: chi l'ha scritta, un admin o un supervisore; solo messaggi di persone (`eliminabile`). */
+    public function eliminaNota(User $user, Segnalazione $segnalazione, \App\Models\NotaSegnalazione $nota): bool
+    {
+        if (! $nota->eliminabile() || (int) $nota->id_segnalazione !== (int) $segnalazione->id_segnalazione) {
+            return false;
+        }
+        $puo = (int) $nota->id_utente === $user->id
+            || $user->isAdmin() || $user->hasRole('admin')
+            || ($user->hasRole('gestore') && $user->supervisore_segnalazioni);
+
+        return $puo && $this->view($user, $segnalazione);
+    }
+
     public function deleteAllegato(User $user, Segnalazione $segnalazione): bool
     {
         if ($user->isAdmin() || $user->hasRole('admin')) {
