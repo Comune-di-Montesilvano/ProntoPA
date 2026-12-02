@@ -116,11 +116,8 @@
         @if($botUsername)
             <div class="flex flex-wrap items-center gap-3 pt-2">
                 @unless($user->telegram_chat_id)
-                    <form method="POST" action="{{ route('profile.telegram.store') }}" target="_blank">
-                        @csrf
-                        <input type="hidden" name="apri" value="1">
-                        <x-primary-button>Collega Telegram</x-primary-button>
-                    </form>
+                    <a href="{{ route('profile.telegram.apri') }}" target="_blank" rel="noopener"
+                       class="inline-flex items-center px-4 py-2 bg-gray-800 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-gray-700 focus:bg-gray-700 active:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition ease-in-out duration-150">Collega Telegram</a>
                 @endunless
                 <form method="POST" action="{{ route('profile.telegram.store') }}">
                     @csrf

@@ -4,6 +4,17 @@ Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.0.0/).
 Per il dettaglio funzionalità per release vedi [TODO.md](TODO.md) (roadmap
 completata) e [PIANO-SVILUPPO.md](PIANO-SVILUPPO.md) (piano/motivazioni).
 
+## [1.0.22] - 2026-12-02
+
+### Corretto
+- «Collega Telegram» dal telefono dava errore 405: era un form inviato in una nuova scheda, che il
+  browser ricaricava al ritorno dall'app Telegram. Ora è un normale link che apre il bot; la vecchia
+  pagina, se ricaricata, porta al profilo.
+- Pagina di accesso del personale del comune leggibile sul telefono: una colonna, intestazione compatta
+  e campi che non fanno zoomare iOS.
+- Invito a collegare Telegram in cima agli elenchi: sul telefono testo a tutta larghezza e pulsanti
+  affiancati sotto.
+
 ## [1.0.21] - 2026-11-27
 
 ### Modificato

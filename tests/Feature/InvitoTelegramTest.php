@@ -94,12 +94,46 @@ class InvitoTelegramTest extends TestCase
         $risposta->assertRedirect('https://t.me/prontopa_bot?start='.$token);
     }
 
+    /** 1.0.22: link GET in nuova scheda, non più form POST target=_blank (405 sul telefono al ritorno dall'app). */
+    public function test_collega_e_un_link_get_che_apre_il_bot(): void
+    {
+        $gestore = $this->utente('gestore');
+        $this->actingAs($gestore)->get(route('gestione.dashboard'))->assertOk()
+            ->assertSee('href="'.route('profile.telegram.apri').'"', false)
+            ->assertDontSee('name="apri"', false);
+
+        $risposta = $this->actingAs($gestore)->get(route('profile.telegram.apri'));
+        $token = $gestore->fresh()->telegram_link_token;
+        $this->assertNotNull($token);
+        $risposta->assertRedirect('https://t.me/prontopa_bot?start='.$token);
+
+        // Ricaricare la scheda genera solo un codice nuovo.
+        $this->actingAs($gestore)->get(route('profile.telegram.apri'));
+        $this->assertNotSame($token, $gestore->fresh()->telegram_link_token);
+    }
+
+    public function test_scheda_ricaricata_in_get_va_al_profilo_non_405(): void
+    {
+        $this->actingAs($this->utente('operaio'))->get('/profile/telegram/link')
+            ->assertRedirect(route('profile.edit'));
+    }
+
+    public function test_apri_senza_bot_configurato_torna_al_profilo(): void
+    {
+        Impostazione::set('telegram_bot_username', null);
+        $gestore = $this->utente('gestore');
+
+        $this->actingAs($gestore)->get(route('profile.telegram.apri'))->assertRedirect(route('profile.edit'));
+        $this->assertNull($gestore->fresh()->telegram_link_token);
+    }
+
     public function test_segnalatore_non_ha_telegram(): void
     {
         $segnalatore = $this->utente('segnalatore', ['telegram_chat_id' => '555']);
 
         $this->actingAs($segnalatore)->get(route('profile.edit'))->assertOk()->assertDontSee('Genera token Telegram');
         $this->actingAs($segnalatore)->post(route('profile.telegram.store'))->assertForbidden();
+        $this->actingAs($segnalatore)->get(route('profile.telegram.apri'))->assertForbidden();
         $this->assertNull($segnalatore->routeNotificationForTelegram());
     }
 

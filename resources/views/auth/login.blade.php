@@ -23,20 +23,34 @@
         :root { --brand-primary: {{ $brandPrimary }}; }
         html, body { margin: 0; padding: 0; height: 100%; }
         body { font-family: var(--font-ui); }
+        /* 1.0.22: su telefono una colonna, il brand diventa una fascia in alto senza claim. */
+        .login-griglia { display:grid; grid-template-columns:1fr 1.1fr; min-height:100vh; }
+        .login-brand { padding:48px 40px; }
+        .login-form { padding:64px 56px; }
+        @media (max-width: 768px) {
+            .login-griglia { grid-template-columns:1fr; grid-template-rows:auto 1fr; }
+            .login-brand { padding:16px 20px; flex-direction:row !important; align-items:center; }
+            .login-claim, .login-ornamento { display:none !important; }
+            .login-versione { margin-left:auto; }
+            .login-form { padding:28px 20px 40px; justify-content:flex-start !important; }
+            .login-form h2 { font-size:22px !important; }
+            /* 16px: sotto, iOS zooma la pagina al tocco del campo */
+            .login-form .pa-input { font-size:16px; }
+        }
     </style>
 </head>
 <body>
-<div style="display:grid; grid-template-columns:1fr 1.1fr; min-height:100vh;">
+<div class="login-griglia">
 
     {{-- ── Colonna sinistra — brand ────────────────────────────────────────── --}}
-    <div style="background:var(--ente-primary); color:#fff; padding:48px 40px;
+    <div class="login-brand" style="background:var(--ente-primary); color:#fff;
                 display:flex; flex-direction:column; justify-content:space-between;
                 position:relative; overflow:hidden;">
 
         {{-- Ornamento geometrico di sfondo --}}
-        <div style="position:absolute; right:-140px; top:-140px; width:380px; height:380px;
+        <div class="login-ornamento" style="position:absolute; right:-140px; top:-140px; width:380px; height:380px;
                     border-radius:22%; background:rgba(255,255,255,.05);"></div>
-        <div style="position:absolute; right:-80px; bottom:-80px; width:260px; height:260px;
+        <div class="login-ornamento" style="position:absolute; right:-80px; bottom:-80px; width:260px; height:260px;
                     border-radius:22%; background:rgba(255,255,255,.04);"></div>
 
         {{-- Lockup ProntoPA --}}
@@ -51,7 +65,7 @@
         </div>
 
         {{-- Claim + contesto --}}
-        <div style="position:relative; z-index:1; display:flex; flex-direction:column; gap:16px;">
+        <div class="login-claim" style="position:relative; z-index:1; display:flex; flex-direction:column; gap:16px;">
             <div style="display:inline-flex; align-items:center; gap:6px;
                         background:rgba(255,255,255,.15); border-radius:20px;
                         padding:4px 12px; font-size:12px; font-weight:600; width:fit-content;">
@@ -67,13 +81,13 @@
             </p>
         </div>
 
-        <div style="font-family:var(--font-mono); font-size:11px; color:rgba(255,255,255,.8); position:relative; z-index:1;">
+        <div class="login-versione" style="font-family:var(--font-mono); font-size:11px; color:rgba(255,255,255,.8); position:relative; z-index:1;">
             {{ config('app.version', 'dev') }} · EUPL-1.2
         </div>
     </div>
 
     {{-- ── Colonna destra — form ───────────────────────────────────────────── --}}
-    <main style="background:var(--paper); padding:64px 56px;
+    <main class="login-form" style="background:var(--paper);
                 display:flex; flex-direction:column; justify-content:center; gap:24px;">
 
         <x-co-branding size="md" />
