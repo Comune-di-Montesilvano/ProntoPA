@@ -50,6 +50,7 @@
     $isGestore  = $u && ($u->isGestore() || $u->hasRole('gestore'));
     $isSegnalatore = $u && $u->hasRole('segnalatore');
     $isImpresa  = $u && $u->hasRole('impresa');
+    $isOperaio  = $u && $u->hasRole('operaio');
 @endphp
 
 <div class="min-h-screen flex" x-data="{ sidebarOpen: false }">
@@ -92,6 +93,33 @@
                     </x-sidebar-link>
                     <x-sidebar-link href="{{ route('appalti.index') }}" :active="request()->routeIs('appalti.*')" icon="document-text">
                         Appalti
+                    </x-sidebar-link>
+                </div>
+            @endif
+
+            @if($isOperaio && ! $isAdmin && ! $isGestore)
+                <div class="pa-sb-section">
+                    <p class="pa-sb-heading">Lavori</p>
+                    <x-sidebar-link href="{{ route('operaio.dashboard') }}" :active="request()->routeIs('operaio.dashboard')" icon="clipboard">
+                        I miei lavori
+                    </x-sidebar-link>
+                    <x-sidebar-link href="{{ route('operaio.mappa') }}" :active="request()->routeIs('operaio.mappa')" icon="map-pin">
+                        Mappa
+                    </x-sidebar-link>
+                    <x-sidebar-link href="{{ route('operaio.statistiche') }}" :active="request()->routeIs('operaio.statistiche')" icon="chart-bar">
+                        Statistiche
+                    </x-sidebar-link>
+                </div>
+            @endif
+
+            @if($isImpresa)
+                <div class="pa-sb-section">
+                    <p class="pa-sb-heading">Lavori</p>
+                    <x-sidebar-link href="{{ route('imprese.dashboard') }}" :active="request()->routeIs('imprese.dashboard')" icon="clipboard">
+                        Lavori della ditta
+                    </x-sidebar-link>
+                    <x-sidebar-link href="{{ route('imprese.reports.riepilogo') }}" :active="request()->routeIs('imprese.reports.*')" icon="document-text">
+                        Riepilogo
                     </x-sidebar-link>
                 </div>
             @endif
@@ -199,7 +227,7 @@
                 <div class="flex-1 min-w-0">
                     <div class="truncate" style="font-size:13px;font-weight:600;color:var(--ink);">{{ auth()->user()?->name }}</div>
                     <div class="truncate" style="font-size:11px;color:var(--slate-500);">
-                        @if($isAdmin) admin @elseif($isGestore) gestore @elseif($isSegnalatore) segnalatore @elseif($isImpresa) impresa @endif
+                        @if($isAdmin) admin @elseif($isGestore) gestore @elseif($isSegnalatore) segnalatore @elseif($isOperaio) operaio @elseif($isImpresa) ditta @endif
                     </div>
                 </div>
             </div>

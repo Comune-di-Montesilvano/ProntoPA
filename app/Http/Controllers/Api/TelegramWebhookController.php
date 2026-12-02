@@ -517,12 +517,8 @@ class TelegramWebhookController extends Controller
         }
 
         if ($testo !== '') {
-            $segnalazione->note()->create([
-                'testo'            => $testo,
-                'id_utente'        => $user->id,
-                'visibile_web'     => false,
-                'visibile_impresa' => false,
-            ]);
+            // 1.0.25: come dalla scheda web (visibilità + avvisi subito a chi segue il lavoro).
+            app(\App\Services\Segnalazioni\ScriviNota::class)->scrivi($segnalazione, $user, mb_substr($testo, 0, 2000));
             $this->telegram->sendMessage($user->telegram_chat_id, '📝 Nota aggiunta a #' . $idSegnalazione . '.');
             return;
         }
