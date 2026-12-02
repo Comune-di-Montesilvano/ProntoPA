@@ -4,6 +4,15 @@ Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.0.0/).
 Per il dettaglio funzionalità per release vedi [TODO.md](TODO.md) (roadmap
 completata) e [PIANO-SVILUPPO.md](PIANO-SVILUPPO.md) (piano/motivazioni).
 
+## [1.0.25] - 2026-12-02
+
+### Corretto
+- Le note scritte dal bot Telegram valgono come quelle della scheda: l'operaio che scrive dal telefono
+  avvisa subito il gestore che gli ha assegnato il lavoro, la nota della ditta la vedono i colleghi della
+  ditta e il comune. Prima nessuno veniva avvisato.
+- Menu laterale vuoto per operai e ditte: ora l'operaio ha «I miei lavori», «Mappa» e «Statistiche», la
+  ditta «Lavori della ditta» e «Riepilogo».
+
 ## [1.0.24] - 2026-12-02
 
 ### Corretto
