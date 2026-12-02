@@ -352,7 +352,9 @@ Route::middleware(['auth', 'role:impresa'])->prefix('imprese-portale')->name('im
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::get('/profile/telegram/link', [TelegramAccountController::class, 'mostra'])->name('profile.telegram.mostra');
     Route::post('/profile/telegram/link', [TelegramAccountController::class, 'store'])->name('profile.telegram.store');
+    Route::get('/profile/telegram/apri', [TelegramAccountController::class, 'apri'])->name('profile.telegram.apri');
     Route::delete('/profile/telegram/link', [TelegramAccountController::class, 'destroy'])->name('profile.telegram.destroy');
     Route::post('/profile/telegram/ignora', [TelegramAccountController::class, 'ignora'])->name('profile.telegram.ignora');
 });
