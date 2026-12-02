@@ -35,6 +35,27 @@ class AvvisoInAttesa extends Model
         ];
     }
 
+    /**
+     * Riporta le righe in attesa al ritmo attuale della loro categoria (1.0.24): categorie diventate
+     * immediate e righe salvate con un ritmo vecchio (worker col codice di prima, ritmo cambiato
+     * dall'admin) partono col primo giro utile invece di aspettare il mattino. Immediate → `due_ore`.
+     */
+    public static function riallineaRitmi(): int
+    {
+        $n = 0;
+        foreach ([...\App\Support\Avvisi\Categorie::IMMEDIATE, ...\App\Support\Avvisi\Categorie::CONFIGURABILI] as $categoria) {
+            $ritmo = \App\Support\Avvisi\Categorie::ritmo($categoria);
+            if ($ritmo === \App\Support\Avvisi\Categorie::RITMO_SUBITO) {
+                $ritmo = \App\Support\Avvisi\Categorie::RITMO_DUE_ORE;
+            }
+            $n += self::query()->inAttesa()->whereNull('giro')
+                ->where('categoria', $categoria)->where('ritmo', '!=', $ritmo)
+                ->update(['ritmo' => $ritmo]);
+        }
+
+        return $n;
+    }
+
     public function scopeInAttesa(Builder $q): Builder
     {
         return $q->whereNull('inviata_at')->whereNull('scartata_at');

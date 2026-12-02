@@ -19,7 +19,7 @@
             <x-pa.btn type="submit" name="destinazione" value="comune" size="sm" class="flex-1 justify-center sm:flex-none">
                 <span aria-hidden="true"><i class="fas fa-lock"></i></span> Nota interna
             </x-pa.btn>
-            @if($segnalazione->id_appalto)
+            @if(\App\Services\Segnalazioni\Incaricato::dittaAttiva($segnalazione))
                 <x-pa.btn type="submit" name="destinazione" value="ditta" size="sm" class="flex-1 justify-center sm:flex-none">
                     <span aria-hidden="true"><i class="fas fa-paper-plane"></i></span> Invia alla ditta
                 </x-pa.btn>

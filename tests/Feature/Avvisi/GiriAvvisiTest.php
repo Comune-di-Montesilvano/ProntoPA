@@ -54,6 +54,10 @@ class GiriAvvisiTest extends TestCase
 
     public function test_orari_due_ore(): void
     {
+        // 08:00 è a mezz'ora dal mattino (07:30): lo copre quello (1.0.24).
+        $this->assertSame(['10:00', '12:00', '14:00', '16:00', '17:00'], $this->hm(ProssimoGiro::daImpostazioni()->orariDueOre($this->alle('00:00'))));
+
+        Impostazione::set('digest_ora', '06:00');
         $this->assertSame(['08:00', '10:00', '12:00', '14:00', '16:00', '17:00'], $this->hm(ProssimoGiro::daImpostazioni()->orariDueOre($this->alle('00:00'))));
 
         Impostazione::set('orario_mar', '07:30-17:00');
@@ -102,9 +106,11 @@ class GiriAvvisiTest extends TestCase
 
     private function riga(User $u, string $ritmo, string $id): void
     {
+        // Categoria col ritmo voluto: il giro riallinea le righe al ritmo della categoria (1.0.24).
+        Impostazione::set('avvisi_ritmo_inattivita', 'giorno');
         AvvisoInAttesa::create([
             'id_notifica' => $id, 'destinatario_tipo' => 'utente', 'id_utente' => $u->id, 'email' => '',
-            'categoria' => 'nuove', 'ritmo' => $ritmo, 'id_segnalazione' => 1,
+            'categoria' => ['due_volte' => 'esiti', 'giorno' => 'inattivita'][$ritmo] ?? 'nuove', 'ritmo' => $ritmo, 'id_segnalazione' => 1,
             'tipo' => 'NuovaSegnalazioneNotification', 'notifica' => 'x', 'tentativi' => 0,
         ]);
     }

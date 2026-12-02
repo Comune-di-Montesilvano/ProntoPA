@@ -39,6 +39,7 @@ class InviaAvvisi extends Command
 
     public function handle(): int
     {
+        AvvisoInAttesa::riallineaRitmi();
         $giro = $this->option('giro');
         if ($this->option('forza')) {
             $ritmi = self::GIRI[Categorie::RITMO_GIORNO];

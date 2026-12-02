@@ -66,6 +66,12 @@ class Incaricato
             return false;
         }
 
+        return self::dittaAttiva($s);
+    }
+
+    /** La segnalazione ha una ditta (appalto) ancora attiva, a prescindere dallo stato. */
+    public static function dittaAttiva(Segnalazione $s): bool
+    {
         $impresa = $s->id_appalto ? $s->appalto()->with('impresa')->first()?->impresa : null;
 
         return $impresa !== null && $impresa->attiva !== false;

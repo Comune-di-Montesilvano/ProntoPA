@@ -434,7 +434,7 @@ class SegnalazioneController extends Controller
             default => match ($data['destinazione'] ?? null) {
                 'comune' => [false, false],
                 'web'    => [true, false],
-                'ditta'  => [false, (bool) $segnalazione->id_appalto],
+                'ditta'  => [false, Incaricato::dittaAttiva($segnalazione)],
                 default  => [(bool) ($data['visibile_web'] ?? false), (bool) ($data['visibile_impresa'] ?? false)],
             },
         };
