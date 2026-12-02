@@ -28,6 +28,9 @@ class Incaricato
         }
 
         $destinatari = DestinatariAssegnatario::per($s, $escludi, self::statoDelLavoro($s));
+        // Chi non ha né email né Telegram non riceverebbe nulla: meglio il comune che nessuno.
+        $destinatari['utenti'] = $destinatari['utenti']
+            ->filter(fn (User $u) => filled($u->email) || $u->routeNotificationForTelegram())->values();
         if ($destinatari['utenti']->isEmpty() && $destinatari['email'] === []) {
             $destinatari = ['utenti' => DestinatariComune::per($s, $escludi), 'email' => []];
         }

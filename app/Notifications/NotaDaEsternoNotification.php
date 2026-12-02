@@ -58,6 +58,13 @@ class NotaDaEsternoNotification extends Notification implements ShouldQueue, Rag
     }
 
     /** @return list<string> */
+    /** @return array{text: string} */
+    public function toTelegram(object $notifiable): array
+    {
+        return ['text' => '🔔 '.$this->motivoRiepilogo()."\n".$this->rigaRiepilogo($notifiable)
+            ."\n\n".\Illuminate\Support\Str::limit((string) $this->nota->testo, 500)];
+    }
+
     public function via(object $notifiable): array
     {
         return $this->canali($notifiable);
@@ -65,6 +72,7 @@ class NotaDaEsternoNotification extends Notification implements ShouldQueue, Rag
 
     public function toMail(object $notifiable): MailMessage
     {
+        $interno = $notifiable instanceof \App\Models\User && ! $notifiable->hasRole('impresa');
         $id = $this->segnalazione->id_segnalazione;
 
         $mail = $this->baseMailMessage($this->oggettoSegnalazione($this->segnalazione, 'Nuovo messaggio'))
@@ -72,7 +80,8 @@ class NotaDaEsternoNotification extends Notification implements ShouldQueue, Rag
             ->line(Str::limit($this->nota->testo, 500));
 
         return $this->riepilogoSegnalazione($mail, $this->segnalazione)
-            ->action('Apri segnalazione', route('segnalazioni.show', $id))
+            // Le ditte entrano solo via SPID: niente link diretto alla scheda.
+            ->action($interno ? 'Apri segnalazione' : 'Accedi con SPID o CIE', $interno ? route('segnalazioni.show', $id) : route('accesso'))
             ->salutation('ProntoPA');
     }
 }
