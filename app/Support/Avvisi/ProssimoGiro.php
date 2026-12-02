@@ -106,7 +106,7 @@ final class ProssimoGiro
     /** Quando parte un avviso in attesa: `ora` col primo giro utile (orario o del mattino), `giorno` col mattino. */
     public function perRitmo(string $ritmo, CarbonInterface $da): ?Carbon
     {
-        if ($ritmo !== Categorie::RITMO_ORA) {
+        if ($ritmo !== Categorie::RITMO_ORA_LEGACY) {
             return $this->mattino($da);
         }
 

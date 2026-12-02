@@ -146,7 +146,7 @@ class NotificaSegnalazione extends Model
         $giro = $giro->copy()->locale('it');
         $domani = $adesso->copy()->addDay()->isSameDay($giro);
 
-        if ($ritmo === \App\Support\Avvisi\Categorie::RITMO_ORA) {
+        if ($ritmo === \App\Support\Avvisi\Categorie::RITMO_ORA_LEGACY) {
             $giorno = match (true) {
                 $giro->isSameDay($adesso) => '',
                 $domani                   => ' di domani',

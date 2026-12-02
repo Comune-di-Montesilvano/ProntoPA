@@ -37,6 +37,12 @@ class IntercettaAvvisi
             $notifica->id = (string) Str::uuid();
         }
 
+        // 1.0.23: il lavoro in corso (e le nuove urgenti) parte subito, non va in riepilogo.
+        $ritmo = Categorie::ritmoPer($notifica);
+        if ($ritmo === Categorie::RITMO_SUBITO) {
+            return null;
+        }
+
         $categoria = $notifica->categoriaRiepilogo();
         $adesso = now();
 
@@ -46,7 +52,7 @@ class IntercettaAvvisi
             'id_utente'         => $destinatario['id_utente'],
             'email'             => $destinatario['email'],
             'categoria'         => $categoria,
-            'ritmo'             => Categorie::ritmo($categoria),
+            'ritmo'             => $ritmo,
             'id_segnalazione'   => $notifica->segnalazioneRiepilogo(),
             'tipo'              => class_basename($notifica),
             'notifica'          => serialize(self::senzaStatoCoda($notifica)),

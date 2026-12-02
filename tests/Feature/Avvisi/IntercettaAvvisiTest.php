@@ -2,14 +2,14 @@
 
 namespace Tests\Feature\Avvisi;
 
-use App\Models\Appalto;
 use App\Models\AvvisoInAttesa;
 use App\Models\Azione;
-use App\Models\Impresa;
 use App\Models\Segnalazione;
 use App\Models\User;
 use App\Notifications\BackupFallitoNotification;
+use App\Notifications\NuovaSegnalazioneNotification;
 use App\Notifications\OperatoreAssegnatoNotification;
+use App\Notifications\SegnalazioneChiusaNotification;
 use App\Services\SegnalazioneWorkflowService;
 use Database\Seeders\ImpostazioniSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -19,6 +19,7 @@ use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 /** Le notifiche raggruppabili non partono: restano in attesa del riepilogo, una riga per destinatario. */
@@ -51,12 +52,12 @@ class IntercettaAvvisiTest extends TestCase
         return array_map(fn (NotificationSent $e) => class_basename($e->notification).':'.$e->channel, $this->inviate);
     }
 
-    private function segnalazione(): Segnalazione
+    private function segnalazione(int $stato = 2): Segnalazione
     {
         $s = new Segnalazione([
             'id_tipologia_segnalazione' => 1, 'id_utente_segnalazione' => $this->attore->id,
             'testo_segnalazione' => 'Guasto', 'flag_riservata' => false, 'flag_pubblicata' => false,
-            'id_stato_segnalazione' => 2,
+            'id_stato_segnalazione' => $stato,
         ]);
         Segnalazione::$silenziaAvvisi = true;
         try {
@@ -77,50 +78,54 @@ class IntercettaAvvisiTest extends TestCase
         return $s->fresh();
     }
 
-    public function test_assegnazione_finisce_in_attesa_e_non_parte(): void
+    public function test_nuova_segnalazione_finisce_in_attesa_e_non_parte(): void
     {
-        $operaio = User::factory()->create();
-        $operaio->syncRoles(['operaio']);
+        $gestore = User::factory()->create();
+        $gestore->syncRoles(['gestore']);
+        $s = $this->segnalazione();
 
-        $s = $this->assegnaOperaio($operaio);
+        $gestore->notify(new NuovaSegnalazioneNotification($s));
 
         Mail::assertNothingSent();
         $this->assertSame([], $this->partite());
-        $righe = AvvisoInAttesa::where('tipo', 'OperatoreAssegnatoNotification')->get();
-        $this->assertCount(1, $righe);
-        $riga = $righe->first();
-        $this->assertSame('assegnazioni', $riga->categoria);
-        $this->assertSame('ora', $riga->ritmo);
+        $riga = AvvisoInAttesa::sole();
+        $this->assertSame('NuovaSegnalazioneNotification', $riga->tipo);
+        $this->assertSame('nuove', $riga->categoria);
+        $this->assertSame('due_ore', $riga->ritmo);
         $this->assertSame('utente', $riga->destinatario_tipo);
-        $this->assertSame($operaio->id, (int) $riga->id_utente);
+        $this->assertSame($gestore->id, (int) $riga->id_utente);
         $this->assertSame('', $riga->email);
         $this->assertSame($s->id_segnalazione, (int) $riga->id_segnalazione);
         $this->assertNotSame('', $riga->id_notifica);
         $notifica = $riga->notifica();
-        $this->assertInstanceOf(OperatoreAssegnatoNotification::class, $notifica);
+        $this->assertInstanceOf(NuovaSegnalazioneNotification::class, $notifica);
         $this->assertSame($s->id_segnalazione, $notifica->segnalazioneRiepilogo());
-        $this->assertTrue($notifica->ancoraValida($operaio));
+        $this->assertTrue($notifica->ancoraValida($gestore));
     }
 
-    public function test_ditta_email_aziendale_in_attesa(): void
+    /** 1.0.23: l'assegnazione è lavoro in corso, parte subito. */
+    public function test_assegnazione_parte_subito(): void
     {
-        $impresa = Impresa::create(['ragione_sociale' => 'Edil Adriatica', 'email' => 'Ufficio@EdilAdriatica.it']);
-        $delegato = User::factory()->create(['auth_source' => 'spid', 'email' => 'marco@ditta.it', 'id_impresa' => $impresa->id_impresa]);
-        $delegato->syncRoles(['impresa']);
-        $appalto = Appalto::create(['descrizione' => 'Edile', 'id_impresa' => $impresa->id_impresa, 'valido' => true]);
+        $operaio = User::factory()->create();
+        $operaio->syncRoles(['operaio']);
 
+        $this->assegnaOperaio($operaio);
+
+        $this->assertContains('OperatoreAssegnatoNotification:mail', $this->partite());
+        $this->assertSame(0, AvvisoInAttesa::count());
+    }
+
+    public function test_email_aziendale_in_attesa_minuscola(): void
+    {
         $s = $this->segnalazione();
-        // azione 3 = assegna_impresa
-        app(SegnalazioneWorkflowService::class)->eseguiAzione($s, 3, $this->attore, ['id_appalto' => $appalto->id_appalto]);
+
+        Notification::route('mail', 'Ufficio@EdilAdriatica.it')->notify(new NuovaSegnalazioneNotification($s));
 
         $this->assertSame([], $this->partite());
-        $righe = AvvisoInAttesa::where('tipo', 'ImpresaAssegnataNotification')->get();
-        $this->assertCount(2, $righe);
-        $email = $righe->firstWhere('destinatario_tipo', 'email');
-        $this->assertNotNull($email);
+        $email = AvvisoInAttesa::sole();
+        $this->assertSame('email', $email->destinatario_tipo);
         $this->assertSame('ufficio@ediladriatica.it', $email->email);
         $this->assertSame(0, (int) $email->id_utente);
-        $this->assertTrue($righe->contains(fn ($r) => $r->destinatario_tipo === 'utente' && (int) $r->id_utente === $delegato->id));
         $this->assertTrue($email->notifica()->ancoraValida($email->notificabile()));
     }
 
@@ -128,12 +133,13 @@ class IntercettaAvvisiTest extends TestCase
     {
         $operaio = User::factory()->create(['telegram_chat_id' => '12345']);
         $operaio->syncRoles(['operaio']);
+        $s = $this->segnalazione(7);
 
-        $this->assegnaOperaio($operaio);
+        $operaio->notify(new SegnalazioneChiusaNotification($s, Azione::query()->firstOrFail(), $this->attore));
 
         $this->assertSame([], $this->partite());
         Http::assertNothingSent();
-        $this->assertSame(1, AvvisoInAttesa::where('tipo', 'OperatoreAssegnatoNotification')->count());
+        $this->assertSame(1, AvvisoInAttesa::where('tipo', 'SegnalazioneChiusaNotification')->count());
     }
 
     public function test_reinvio_da_riepilogo_non_intercettato(): void
