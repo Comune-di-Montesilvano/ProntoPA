@@ -4,6 +4,19 @@ Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.0.0/).
 Per il dettaglio funzionalità per release vedi [TODO.md](TODO.md) (roadmap
 completata) e [PIANO-SVILUPPO.md](PIANO-SVILUPPO.md) (piano/motivazioni).
 
+## [1.0.24] - 2026-12-02
+
+### Corretto
+- Niente più due riepiloghi a un quarto d'ora l'uno dall'altro: il giro «ogni 2 ore» che cade a meno di
+  un'ora dal riepilogo del mattino o del pomeriggio si salta (lo copre quello).
+- Avvisi rimasti in attesa con un ritmo vecchio (categorie ora immediate, o salvati durante
+  l'aggiornamento) partono col primo giro utile invece di aspettare il mattino dopo; anche quando
+  l'amministratore cambia il ritmo di una categoria.
+- La nota scritta insieme a un passaggio (assegnazione, chiusura…) non si può eliminare: ne è la motivazione.
+- La conferma di eliminazione avvisa che l'email è già partita anche per le note di operai e ditte.
+- Una nota eliminata non conta più come attività sulla segnalazione (avviso di inattività e archiviazione).
+- «Invia alla ditta» compare solo se la ditta è attiva.
+
 ## [1.0.23] - 2026-12-02
 
 ### Modificato

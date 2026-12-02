@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
 
 /**
  * Le notifiche raggruppabili non partono subito: finiscono in `avvisi_in_attesa` e le spedisce il
- * riepilogo (ora | giorno). Scatta per canale; la riga è una per notifica e destinatario (unique), i
+ * riepilogo (ogni 2 ore | due volte al giorno | mattino); quelle `subito` passano. Scatta per canale; la riga è una per notifica e destinatario (unique), i
  * canali successivi dello stesso invio sono solo annullati. Il reinvio dal riepilogo (`daRiepilogo`) passa.
  */
 class IntercettaAvvisi

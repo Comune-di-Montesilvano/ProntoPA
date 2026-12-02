@@ -54,7 +54,7 @@
                                 @if($voce['nota'] !== null)<p>{{ $voce['nota'] }}</p>@endif
                                 @if(($notaVoce = $voce['da_nota'] ?? null) && auth()->user()?->can('eliminaNota', [$segnalazione, $notaVoce]))
                                     @php
-                                        $domanda = ($notaVoce->visibile_web || $notaVoce->visibile_impresa)
+                                        $domanda = $notaVoce->emailGiaInviata()
                                             ? "L'email è già stata inviata: la nota sparisce solo dalla scheda. Eliminarla?"
                                             : 'Eliminare la nota?';
                                     @endphp

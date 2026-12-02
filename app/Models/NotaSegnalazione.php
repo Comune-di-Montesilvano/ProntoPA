@@ -53,7 +53,36 @@ class NotaSegnalazione extends Model
      */
     public function eliminabile(): bool
     {
-        return $this->eliminata_at === null && (int) $this->id_utente > 0 && $this->origine === null;
+        return $this->eliminata_at === null && (int) $this->id_utente > 0 && $this->origine === null
+            && ! $this->motivaUnPassaggio();
+    }
+
+    /**
+     * Nota scritta insieme a un passaggio di stato (stesso autore, stesso minuto: la regola con cui
+     * `Attivita` la mostra dentro il passaggio): ne è la motivazione, non si elimina (1.0.24).
+     */
+    public function motivaUnPassaggio(): bool
+    {
+        $minuto = \Illuminate\Support\Carbon::parse($this->data)->startOfMinute();
+
+        return StoricoStatoSegnalazione::where('id_segnalazione', $this->id_segnalazione)
+            ->where('id_utente', (int) $this->id_utente)
+            ->whereBetween('data_registrazione', [$minuto, $minuto->copy()->endOfMinute()])
+            ->exists();
+    }
+
+    /**
+     * L'email per questa nota è già partita: visibile a scuola o ditta, oppure scritta da chi non è del
+     * comune (operaio, ditta, scuola: avvisano subito il comune).
+     */
+    public function emailGiaInviata(): bool
+    {
+        if ($this->visibile_web || $this->visibile_impresa) {
+            return true;
+        }
+        $autore = $this->autore;
+
+        return $autore !== null && \App\Support\Segnalazioni\LetturaScheda::per($autore) !== 'gestore';
     }
 
     public function eliminata(): bool

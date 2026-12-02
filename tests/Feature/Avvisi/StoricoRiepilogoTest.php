@@ -142,8 +142,8 @@ class StoricoRiepilogoTest extends TestCase
 
         $this->assertSame('12:00', $giri->dueOre(Carbon::parse('2026-11-10 10:00', 'Europe/Rome'))->format('H:i'));
         $this->assertSame('12:00', $giri->dueOre(Carbon::parse('2026-11-10 10:20', 'Europe/Rome'))->format('H:i'));
-        // Dopo la chiusura si riparte dall'apertura del giorno dopo.
-        $this->assertSame('2026-11-11 08:00', $giri->dueOre(Carbon::parse('2026-11-10 17:00', 'Europe/Rome'))->format('Y-m-d H:i'));
+        // Dopo la chiusura si riparte il giorno dopo: le 08:00 sono a ridosso del mattino (07:30), si salta alle 10:00.
+        $this->assertSame('2026-11-11 10:00', $giri->dueOre(Carbon::parse('2026-11-10 17:00', 'Europe/Rome'))->format('Y-m-d H:i'));
 
         // Chiusura non a ora piena: portata al quarto d'ora.
         Impostazione::set('orario_mar', '08:00-16:20');

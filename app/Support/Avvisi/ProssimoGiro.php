@@ -42,8 +42,33 @@ final class ProssimoGiro
         return $resto === 0 ? $c : $c->addMinutes(15 - $resto);
     }
 
-    /** Orari del giro ogni 2 ore di un giorno (vuoto se chiuso). @return list<Carbon> */
+    /** Un giro ogni 2 ore a meno di questo da mattino o pomeriggio si salta: lo copre quello. */
+    private const MINUTI_VICINANZA = 60;
+
+    /**
+     * Orari del giro ogni 2 ore di un giorno (vuoto se chiuso), senza quelli a ridosso del mattino o
+     * del pomeriggio (1.0.24: niente due riepiloghi a un quarto d'ora). @return list<Carbon>
+     */
     public function orariDueOre(CarbonInterface $giorno): array
+    {
+        $vicini = array_filter([
+            $this->mattino(Carbon::instance($giorno)->startOfDay()->subSecond()),
+            $this->pomeriggio(Carbon::instance($giorno)->startOfDay()->subSecond()),
+        ]);
+
+        return array_values(array_filter($this->orariDueOreTutti($giorno), function (Carbon $o) use ($vicini) {
+            foreach ($vicini as $v) {
+                if (! $v->equalTo($o) && abs($v->getTimestamp() - $o->getTimestamp()) < self::MINUTI_VICINANZA * 60) {
+                    return false;
+                }
+            }
+
+            return true;
+        }));
+    }
+
+    /** @return list<Carbon> */
+    private function orariDueOreTutti(CarbonInterface $giorno): array
     {
         $fascia = $this->calendario->fascia($giorno);
         if ($fascia === null) {

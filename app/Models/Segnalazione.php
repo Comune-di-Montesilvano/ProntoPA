@@ -230,7 +230,7 @@ class Segnalazione extends Model
     {
         $momenti = array_filter([
             $this->data_segnalazione,
-            $this->note()->max('data'),
+            $this->note()->whereNull('eliminata_at')->max('data'),
             $this->storicoStati()->max('data_registrazione'),
             $this->allegati()->max('created_at'),
             $this->adesioni()->max('created_at'),
