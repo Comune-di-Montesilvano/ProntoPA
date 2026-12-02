@@ -94,7 +94,7 @@ class OrigineNoteTest extends TestCase
     public function test_scadenza_manuale_nasce_con_origine(): void
     {
         $s = $this->segnalazione();
-        $nota = app(ScadenzaManuale::class)->imposta($s, Carbon::parse('2026-12-01'), $this->gestore, 'serve il pezzo');
+        $nota = app(ScadenzaManuale::class)->imposta($s, now()->addWeek(), $this->gestore, 'serve il pezzo');
 
         $this->assertSame('scadenza', $nota->fresh()->origine);
     }
