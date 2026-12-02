@@ -7,6 +7,7 @@ use App\Notifications\Concerns\BuildsNotificationMailMessage;
 use App\Notifications\Concerns\DescriveSegnalazione;
 use App\Notifications\Riepilogo\Raggruppa;
 use App\Notifications\Riepilogo\Raggruppabile;
+use App\Notifications\Concerns\ConTelegram;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -16,6 +17,7 @@ use Illuminate\Support\Str;
 /** Operaio o ditta rimandano il lavoro al comune: torna da riassegnare. */
 class RimandataAlGestoreNotification extends Notification implements ShouldQueue, Raggruppabile
 {
+    use ConTelegram;
     use BuildsNotificationMailMessage;
     use DescriveSegnalazione;
     use Queueable;
@@ -55,7 +57,7 @@ class RimandataAlGestoreNotification extends Notification implements ShouldQueue
     /** @return list<string> */
     public function via(object $notifiable): array
     {
-        return ['mail'];
+        return $this->canali($notifiable);
     }
 
     public function toMail(object $notifiable): MailMessage

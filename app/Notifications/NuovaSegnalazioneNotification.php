@@ -8,6 +8,7 @@ use App\Notifications\Concerns\DescriveSegnalazione;
 use App\Notifications\Riepilogo\Raggruppa;
 use App\Notifications\Riepilogo\Raggruppabile;
 use App\Services\Avvisi\QuadroMattino;
+use App\Notifications\Concerns\ConTelegram;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -16,6 +17,7 @@ use Illuminate\Notifications\Notification;
 /** Ai gestori della tipologia: nuova segnalazione, o spostata nella loro tipologia. */
 class NuovaSegnalazioneNotification extends Notification implements ShouldQueue, Raggruppabile
 {
+    use ConTelegram;
     use BuildsNotificationMailMessage;
     use DescriveSegnalazione;
     use Queueable;
@@ -59,7 +61,10 @@ class NuovaSegnalazioneNotification extends Notification implements ShouldQueue,
     /** @return list<string> */
     public function via(object $notifiable): array
     {
-        return ['mail'];
+        // Parte subito (e su Telegram) solo se urgente; le altre arrivano col riepilogo.
+        return (int) $this->segnalazione->livello_priorita >= \App\Support\Avvisi\Categorie::PRIORITA_SUBITO
+            ? $this->canali($notifiable)
+            : ['mail'];
     }
 
     public function toMail(object $notifiable): MailMessage
