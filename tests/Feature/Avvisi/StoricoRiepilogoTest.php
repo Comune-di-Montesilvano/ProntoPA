@@ -9,6 +9,7 @@ use App\Models\Impostazione;
 use App\Models\NotificaSegnalazione;
 use App\Models\Segnalazione;
 use App\Models\User;
+use App\Notifications\SlaViolazioneNotification;
 use App\Support\Avvisi\ProssimoGiro;
 use Database\Seeders\ImpostazioniSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -44,6 +45,7 @@ class StoricoRiepilogoTest extends TestCase
         Impostazione::set('orario_mar', '08:00-17:00');
         Impostazione::set('orario_mer', '08:00-14:00');
         Impostazione::set('digest_ora', '07:30');
+        Impostazione::set('avvisi_ritmo_scadenze', 'due_ore');
 
         $this->gestore = User::factory()->create(['supervisore_segnalazioni' => true, 'name' => 'Anna Gestore']);
         $this->gestore->assignRole('gestore');
@@ -68,22 +70,27 @@ class StoricoRiepilogoTest extends TestCase
         parent::tearDown();
     }
 
-    private function sollecita(Segnalazione $s): void
+    /**
+     * Avviso vero in attesa per la ditta: tempo superato (scadenze, ritmo «ogni 2 ore» nel setUp).
+     * Dalla 1.0.23 il sollecito parte subito e non serve più a riempire il riepilogo.
+     */
+    private function scaduta(Segnalazione $s): void
     {
-        $this->actingAs($this->gestore)->post(route('segnalazioni.sollecita', $s), ['testo' => 'aggiornare'])->assertRedirect();
+        $s->forceFill(['sla_violato' => true])->saveQuietly();
+        $this->ditta->notify(new SlaViolazioneNotification($s->fresh()));
     }
 
     public function test_riepilogo_traccia_tipo_originale(): void
     {
-        $this->sollecita($this->a);
-        $this->sollecita($this->b);
-        $this->assertFalse(NotificaSegnalazione::where('tipo', 'SollecitoNotification')->exists(), 'prima del giro non è partito nulla');
+        $this->scaduta($this->a);
+        $this->scaduta($this->b);
+        $this->assertFalse(NotificaSegnalazione::where('tipo', 'SlaViolazioneNotification')->exists(), 'prima del giro non è partito nulla');
 
         $this->artisan('avvisi:invia', ['--forza' => true])->assertSuccessful();
 
         foreach ([$this->a, $this->b] as $s) {
             $riga = NotificaSegnalazione::where('id_segnalazione', $s->id_segnalazione)
-                ->where('tipo', 'SollecitoNotification')->where('id_utente', $this->ditta->id)->first();
+                ->where('tipo', 'SlaViolazioneNotification')->where('id_utente', $this->ditta->id)->first();
             $this->assertNotNull($riga, 'riga con il tipo originale, non RiepilogoAvvisiNotification');
             $this->assertSame('mail:riepilogo', $riga->canale);
             $this->assertSame('email (nel riepilogo)', $riga->canaleLeggibile());
@@ -93,22 +100,22 @@ class StoricoRiepilogoTest extends TestCase
 
     public function test_scheda_mostra_avviso_in_attesa(): void
     {
-        $this->sollecita($this->a);
+        $this->scaduta($this->a);
 
         $this->actingAs($this->gestore)->get(route('segnalazioni.show', $this->a))
             ->assertOk()
-            ->assertSee('Sollecito')
-            ->assertSee('in attesa, parte con il riepilogo delle 11:00', false);
+            ->assertSee('Tempo superato')
+            ->assertSee('in attesa, parte con il riepilogo delle 12:00', false);
 
         // Partito: non è più in attesa.
         $this->artisan('avvisi:invia', ['--forza' => true])->assertSuccessful();
         $this->actingAs($this->gestore)->get(route('segnalazioni.show', $this->a))
-            ->assertOk()->assertDontSee('riepilogo delle 11:00');
+            ->assertOk()->assertDontSee('riepilogo delle 12:00');
     }
 
     public function test_scheda_non_mostra_avvisi_che_il_giro_scarterebbe(): void
     {
-        $this->sollecita($this->a);
+        $this->scaduta($this->a);
         $this->assertNotSame([], NotificaSegnalazione::inAttesaPer($this->a));
         $righe = AvvisoInAttesa::query()->inAttesa()->count();
 
@@ -129,18 +136,18 @@ class StoricoRiepilogoTest extends TestCase
         $this->assertSame('2026-11-16 07:30', $giri->mattino(Carbon::parse('2026-11-13 15:00', 'Europe/Rome'))->format('Y-m-d H:i'));
     }
 
-    public function test_ritmo_ora_prossima_ora_piena_chiusura_e_giorno_dopo(): void
+    public function test_ritmo_due_ore_prossimo_giro_chiusura_e_giorno_dopo(): void
     {
         $giri = ProssimoGiro::daImpostazioni();
 
-        $this->assertSame('11:00', $giri->orario(Carbon::parse('2026-11-10 10:00', 'Europe/Rome'))->format('H:i'));
-        $this->assertSame('11:00', $giri->orario(Carbon::parse('2026-11-10 10:20', 'Europe/Rome'))->format('H:i'));
-        // Chiusura 17:00 è già un'ora piena; dopo la chiusura si riparte dall'apertura del giorno dopo.
-        $this->assertSame('2026-11-11 08:00', $giri->orario(Carbon::parse('2026-11-10 17:00', 'Europe/Rome'))->format('Y-m-d H:i'));
+        $this->assertSame('12:00', $giri->dueOre(Carbon::parse('2026-11-10 10:00', 'Europe/Rome'))->format('H:i'));
+        $this->assertSame('12:00', $giri->dueOre(Carbon::parse('2026-11-10 10:20', 'Europe/Rome'))->format('H:i'));
+        // Dopo la chiusura si riparte dall'apertura del giorno dopo.
+        $this->assertSame('2026-11-11 08:00', $giri->dueOre(Carbon::parse('2026-11-10 17:00', 'Europe/Rome'))->format('Y-m-d H:i'));
 
         // Chiusura non a ora piena: portata al quarto d'ora.
         Impostazione::set('orario_mar', '08:00-16:20');
-        $this->assertSame('16:30', ProssimoGiro::daImpostazioni()->orario(Carbon::parse('2026-11-10 16:05', 'Europe/Rome'))->format('H:i'));
+        $this->assertSame('16:30', ProssimoGiro::daImpostazioni()->dueOre(Carbon::parse('2026-11-10 16:05', 'Europe/Rome'))->format('H:i'));
     }
 
     public function test_etichetta_di_un_giorno_con_ritmo_giorno(): void

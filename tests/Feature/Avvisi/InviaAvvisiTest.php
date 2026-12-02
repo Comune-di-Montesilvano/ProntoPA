@@ -5,11 +5,12 @@ namespace Tests\Feature\Avvisi;
 use App\Channels\TelegramChannel;
 use App\Jobs\InviaRiepilogo;
 use App\Models\AvvisoInAttesa;
+use App\Models\Azione;
 use App\Models\Impresa;
 use App\Models\Impostazione;
 use App\Models\Segnalazione;
 use App\Models\User;
-use App\Notifications\OperatoreAssegnatoNotification;
+use App\Notifications\SegnalazioneChiusaNotification;
 use App\Notifications\RiepilogoAvvisiNotification;
 use App\Services\Admin\Riquadro;
 use App\Services\Admin\StatoSistema;
@@ -58,6 +59,7 @@ class InviaAvvisiTest extends TestCase
         Cache::flush();
         Impostazione::set('orario_lun', '08:00-14:00');
         Impostazione::set('digest_enabled', false);
+        Impostazione::set('avvisi_ritmo_esiti', 'due_ore');
         Impostazione::set('mail_from_address', 'urp@comune.montesilvano.pe.it');
         $this->attore = User::factory()->create(['auth_source' => 'ldap']);
         $this->attore->syncRoles(['admin']);
@@ -95,13 +97,28 @@ class InviaAvvisiTest extends TestCase
         return $s;
     }
 
-    /** Assegnazioni vere: le notifiche finiscono in attesa tramite l'intercettazione. */
+    /**
+     * Avvisi veri in attesa (intercettati): esiti di chiusura all'operaio, ritmo «ogni 2 ore» (setUp).
+     * Dalla 1.0.23 le assegnazioni partono subito e non servono più a riempire il riepilogo.
+     */
     private function assegna(int $quante, ?User $operaio = null): void
     {
+        $azione = Azione::query()->firstOrFail();
         for ($i = 0; $i < $quante; $i++) {
-            // azione 2 = assegna_operatore
-            app(SegnalazioneWorkflowService::class)->eseguiAzione($this->segnalazione(), 2, $this->attore, ['id_operatore' => ($operaio ?? $this->operaio)->id]);
+            $chiusa = $this->segnalazione(7);
+            $chiusa->forceFill(['data_chiusura' => now()])->saveQuietly();
+            ($operaio ?? $this->operaio)->notify(new SegnalazioneChiusaNotification($chiusa, $azione, $this->attore));
         }
+    }
+
+    /** Lavori assegnati davvero (l'avviso parte subito): servono al quadro «da fare». */
+    private function lavori(int $quanti): void
+    {
+        for ($i = 0; $i < $quanti; $i++) {
+            // azione 2 = assegna_operatore
+            app(SegnalazioneWorkflowService::class)->eseguiAzione($this->segnalazione(), 2, $this->attore, ['id_operatore' => $this->operaio->id]);
+        }
+        $this->inviate = [];
     }
 
     /** @return list<NotificationSent> */
@@ -123,7 +140,7 @@ class InviaAvvisiTest extends TestCase
         $this->assertSame(3, $this->inAttesa());
 
         $this->alle(self::LUNEDI.' 10:00');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
 
         $partite = $this->partite(RiepilogoAvvisiNotification::class, $this->operaio);
         $this->assertCount(1, $partite);
@@ -139,7 +156,7 @@ class InviaAvvisiTest extends TestCase
         $this->assegna(2);
 
         $this->alle(self::LUNEDI.' 15:00');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
 
         $this->assertSame([], $this->partite());
         $this->assertSame(2, $this->inAttesa());
@@ -147,23 +164,24 @@ class InviaAvvisiTest extends TestCase
 
     public function test_domenica_non_parte(): void
     {
-        $this->alle('2026-11-29 10:00');
-        $this->assegna(2);
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
-        $this->artisan('avvisi:invia --ritmo=giorno')->assertExitCode(0);
+        foreach (['07:30', '10:00', '14:00'] as $ora) {
+            $this->alle('2026-11-29 '.$ora);
+            $this->assegna(1);
+            $this->artisan('avvisi:invia')->assertExitCode(0);
+        }
 
         $this->assertSame([], $this->partite());
-        $this->assertSame(2, $this->inAttesa());
+        $this->assertSame(3, $this->inAttesa());
     }
 
     public function test_fuori_ora_piena_non_parte_ma_forza_si(): void
     {
         $this->alle(self::LUNEDI.' 10:15');
         $this->assegna(2);
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
         $this->assertSame([], $this->partite());
 
-        $this->artisan('avvisi:invia --ritmo=ora --forza')->assertExitCode(0);
+        $this->artisan('avvisi:invia --forza')->assertExitCode(0);
         $this->assertCount(1, $this->partite(RiepilogoAvvisiNotification::class));
     }
 
@@ -173,13 +191,13 @@ class InviaAvvisiTest extends TestCase
         $this->assegna(2);
 
         $this->alle(self::LUNEDI.' 14:00');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
         $this->assertCount(1, $this->partite(RiepilogoAvvisiNotification::class));
 
         // Dopo la chiusura, al quarto d'ora successivo, niente.
         $this->assegna(2);
         $this->alle(self::LUNEDI.' 14:15');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
         $this->assertCount(1, $this->partite(RiepilogoAvvisiNotification::class));
     }
 
@@ -190,11 +208,11 @@ class InviaAvvisiTest extends TestCase
         $this->assegna(2);
 
         $this->alle(self::LUNEDI.' 13:30');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
         $this->assertSame([], $this->partite());
 
         $this->alle(self::LUNEDI.' 13:45');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
         $this->assertCount(1, $this->partite(RiepilogoAvvisiNotification::class));
     }
 
@@ -205,21 +223,19 @@ class InviaAvvisiTest extends TestCase
         $gestore->syncRoles(['gestore']);
 
         $this->alle('2026-11-27 16:00'); // venerdì, dopo la chiusura: restano in attesa
+        $this->lavori(2);
         $this->assegna(2);
         $this->segnalazione(1); // nuova, da smistare: quadro del gestore
-        $this->assertSame(2, AvvisoInAttesa::query()->inAttesa()->where('ritmo', 'ora')->count());
+        $this->assertSame(2, AvvisoInAttesa::query()->inAttesa()->where('ritmo', 'due_ore')->count());
 
+        // 07:30 = digest_ora: il comando ogni 15 minuti riconosce da solo il giro del mattino.
         $this->alle(self::LUNEDI.' 07:30');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
-        $this->assertSame([], $this->partite(), 'il giro orario non parte prima dell\'apertura');
-
-        $this->artisan('avvisi:invia --ritmo=giorno')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
 
         $operaio = $this->partite(RiepilogoAvvisiNotification::class, $this->operaio);
         $this->assertCount(1, $operaio);
         $this->assertTrue($operaio[0]->notification->mattino);
         $this->assertCount(2, $operaio[0]->notification->composizione->quadro['da_fare']);
-        $this->assertSame(['Assegnata a te'], $operaio[0]->notification->composizione->quadro['da_fare'][0]->motivi);
 
         // Senza avvisi in attesa, il gestore riceve comunque il quadro.
         $gest = $this->partite(RiepilogoAvvisiNotification::class, $gestore);
@@ -237,13 +253,13 @@ class InviaAvvisiTest extends TestCase
         $this->assegna(1);
 
         $this->alle(self::LUNEDI.' 10:00');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
 
         $partite = $this->partite(null, $this->operaio);
         $this->assertCount(1, $partite);
-        $this->assertInstanceOf(OperatoreAssegnatoNotification::class, $partite[0]->notification);
+        $this->assertInstanceOf(SegnalazioneChiusaNotification::class, $partite[0]->notification);
         $this->assertSame('mail', $partite[0]->channel);
-        $this->assertStringContainsString('Assegnata a te', $partite[0]->notification->toMail($this->operaio)->subject);
+        $this->assertStringContainsString('Chiusa', $partite[0]->notification->toMail($this->operaio)->subject);
         $this->assertSame(0, $this->inAttesa());
         $this->assertSame(1, AvvisoInAttesa::count(), 'il reinvio non torna in attesa');
     }
@@ -256,10 +272,10 @@ class InviaAvvisiTest extends TestCase
         $this->alle(self::LUNEDI.' 09:20');
         $this->assegna(1);
         $this->alle(self::LUNEDI.' 10:00');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
 
         $canali = array_map(fn (NotificationSent $e) => class_basename($e->notification).':'.$e->channel, $this->partite(null, $this->operaio));
-        $this->assertSame(['OperatoreAssegnatoNotification:mail', 'RiepilogoAvvisiNotification:'.TelegramChannel::class], $canali);
+        $this->assertSame(['SegnalazioneChiusaNotification:mail', 'RiepilogoAvvisiNotification:'.TelegramChannel::class], $canali);
     }
 
     public function test_doppio_giro_nessun_doppio_invio(): void
@@ -272,14 +288,14 @@ class InviaAvvisiTest extends TestCase
 
         Queue::fake();
         $this->alle(self::LUNEDI.' 10:00');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
         Queue::assertPushed(InviaRiepilogo::class, 1);
         Queue::assertPushed(InviaRiepilogo::class, fn (InviaRiepilogo $j) => $j->chiave === 'u:'.$this->operaio->id && ! $j->mattino);
 
         // Giro del mattino rilanciato: il quadro del gestore accodato una volta sola.
-        $this->artisan('avvisi:invia --ritmo=giorno --forza')->assertExitCode(0);
-        $this->artisan('avvisi:invia --ritmo=giorno --forza')->assertExitCode(0);
+        $this->artisan('avvisi:invia --forza')->assertExitCode(0);
+        $this->artisan('avvisi:invia --forza')->assertExitCode(0);
         Queue::assertPushed(InviaRiepilogo::class, fn (InviaRiepilogo $j) => $j->chiave === 'u:'.$gestore->id);
         $this->assertCount(1, Queue::pushed(InviaRiepilogo::class, fn (InviaRiepilogo $j) => $j->chiave === 'u:'.$gestore->id));
     }
@@ -291,7 +307,7 @@ class InviaAvvisiTest extends TestCase
         $this->operaio->forceFill(['attivo' => false])->save();
 
         $this->alle(self::LUNEDI.' 10:00');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
 
         $this->assertSame([], $this->partite());
         $this->assertSame(0, $this->inAttesa());
@@ -305,9 +321,9 @@ class InviaAvvisiTest extends TestCase
         $this->mock(MailChannel::class, fn ($m) => $m->shouldReceive('send')->andThrow(new \RuntimeException('SMTP giù')));
         Log::spy();
 
-        foreach (['10:00', '11:00'] as $i => $ora) {
+        foreach (['10:00', '12:00'] as $i => $ora) {
             $this->alle(self::LUNEDI.' '.$ora);
-            $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+            $this->artisan('avvisi:invia')->assertExitCode(0);
             $riga = AvvisoInAttesa::first();
             $this->assertSame($i + 1, (int) $riga->tentativi);
             $this->assertNull($riga->giro, 'righe liberate per il giro dopo');
@@ -316,7 +332,7 @@ class InviaAvvisiTest extends TestCase
         $this->assertSame(Riquadro::OK, $this->riquadroEmail()->stato);
 
         $this->alle(self::LUNEDI.' 12:00');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
 
         $riga = AvvisoInAttesa::first();
         $this->assertSame(3, (int) $riga->tentativi);
@@ -330,7 +346,7 @@ class InviaAvvisiTest extends TestCase
 
         // Al giro dopo la riga scartata non riparte.
         $this->alle(self::LUNEDI.' 13:00');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
         $this->assertSame(3, (int) AvvisoInAttesa::first()->tentativi);
     }
 
@@ -340,7 +356,7 @@ class InviaAvvisiTest extends TestCase
         $riga = fn (array $attr) => DB::table('avvisi_in_attesa')->insertGetId($attr + [
             'id_notifica' => (string) \Illuminate\Support\Str::uuid(), 'destinatario_tipo' => 'utente',
             'id_utente' => $this->operaio->id, 'email' => '', 'categoria' => 'assegnazioni', 'ritmo' => 'giorno',
-            'id_segnalazione' => 1, 'tipo' => 'OperatoreAssegnatoNotification', 'notifica' => 'x', 'tentativi' => 0,
+            'id_segnalazione' => 1, 'tipo' => 'SegnalazioneChiusaNotification', 'notifica' => 'x', 'tentativi' => 0,
             'created_at' => now()->subDays(40), 'updated_at' => now()->subDays(40),
         ]);
         $vecchiaInviata = $riga(['inviata_at' => now()->subDays(31)]);
@@ -349,7 +365,7 @@ class InviaAvvisiTest extends TestCase
         $bloccata = $riga(['giro' => 'vecchio', 'updated_at' => now()->subHours(4)]);
         $inCorso = $riga(['giro' => 'adesso', 'updated_at' => now()->subHour()]);
 
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
 
         $this->assertNull(AvvisoInAttesa::find($vecchiaInviata));
         $this->assertNull(AvvisoInAttesa::find($vecchiaScartata));
@@ -363,18 +379,18 @@ class InviaAvvisiTest extends TestCase
         $this->alle(self::LUNEDI.' 09:20');
         $this->assegna(2);
         $this->alle(self::LUNEDI.' 10:01:30');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
         $this->assertCount(1, $this->partite(RiepilogoAvvisiNotification::class));
 
         $this->assegna(2);
         $this->alle(self::LUNEDI.' 10:16');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
         $this->assertCount(1, $this->partite(RiepilogoAvvisiNotification::class), '10:16 = quarto d\'ora 10:15: niente');
 
         foreach (['14:00:59', '14:01:30'] as $i => $ora) {
             $this->assegna(2);
             $this->alle(self::LUNEDI.' '.$ora);
-            $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+            $this->artisan('avvisi:invia')->assertExitCode(0);
             $this->assertCount(2 + $i, $this->partite(RiepilogoAvvisiNotification::class), "chiusura alle $ora");
         }
     }
@@ -385,7 +401,7 @@ class InviaAvvisiTest extends TestCase
         $this->alle(self::LUNEDI.' 13:10');
         $this->assegna(2);
         $this->alle(self::LUNEDI.' 13:46:30');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
         $this->assertCount(1, $this->partite(RiepilogoAvvisiNotification::class));
     }
 
@@ -395,7 +411,7 @@ class InviaAvvisiTest extends TestCase
         $this->alle('2026-12-25 09:20'); // Natale, venerdì
         $this->assegna(2);
         $this->alle('2026-12-25 10:00');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
 
         $this->assertSame([], $this->partite());
         $this->assertSame(2, $this->inAttesa());
@@ -411,7 +427,7 @@ class InviaAvvisiTest extends TestCase
         Log::spy();
 
         $this->alle(self::LUNEDI.' 10:00');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
 
         $partite = $this->partite(null, $this->operaio);
         $this->assertCount(1, $partite);
@@ -422,7 +438,7 @@ class InviaAvvisiTest extends TestCase
 
         // Il giro dopo non rispedisce la mail.
         $this->alle(self::LUNEDI.' 11:00');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
         $this->assertCount(1, $this->partite(null, $this->operaio));
     }
 
@@ -435,7 +451,7 @@ class InviaAvvisiTest extends TestCase
         $this->telegramOk = false;
 
         $this->alle(self::LUNEDI.' 10:00');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
 
         $this->assertSame([], $this->partite());
         $this->assertSame(2, $this->inAttesa());
@@ -453,7 +469,7 @@ class InviaAvvisiTest extends TestCase
 
         Queue::fake();
         $this->alle(self::LUNEDI.' 07:30');
-        $this->artisan('avvisi:invia --ritmo=giorno')->assertExitCode(0);
+        $this->artisan('avvisi:invia --giro=giorno')->assertExitCode(0);
 
         $chiavi = Queue::pushed(InviaRiepilogo::class)->map(fn (InviaRiepilogo $j) => $j->chiave)->all();
         $this->assertContains('u:'.$persona->id, $chiavi);
@@ -466,12 +482,13 @@ class InviaAvvisiTest extends TestCase
         Impostazione::set('digest_enabled', true);
         Impostazione::set('digest_ora', '10:00');
         $this->alle(self::LUNEDI.' 09:20');
+        $this->lavori(2);
         $this->assegna(2);
 
-        // Lo scheduler lancia entrambi i giri alle 10:00, in un ordine qualsiasi.
+        // Alle 10:00 cadono insieme il mattino e il giro ogni 2 ore: un solo invio, col quadro.
         $this->alle(self::LUNEDI.' 10:00');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
-        $this->artisan('avvisi:invia --ritmo=giorno')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
 
         $partite = $this->partite(RiepilogoAvvisiNotification::class, $this->operaio);
         $this->assertCount(1, $partite, 'una sola email');
@@ -479,10 +496,10 @@ class InviaAvvisiTest extends TestCase
         $this->assertCount(2, $partite[0]->notification->composizione->quadro['da_fare']);
         $this->assertSame(0, $this->inAttesa());
 
-        // Il giro orario dopo il mattino riprende normalmente.
+        // Il giro ogni 2 ore dopo il mattino riprende normalmente.
         $this->assegna(2);
-        $this->alle(self::LUNEDI.' 11:00');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->alle(self::LUNEDI.' 12:00');
+        $this->artisan('avvisi:invia')->assertExitCode(0);
         $this->assertCount(2, $this->partite(RiepilogoAvvisiNotification::class, $this->operaio));
     }
 
@@ -492,7 +509,7 @@ class InviaAvvisiTest extends TestCase
         $this->alle(self::LUNEDI.' 09:20');
         $this->assegna(2);
         $this->alle(self::LUNEDI.' 10:00');
-        $this->artisan('avvisi:invia --ritmo=ora')->assertExitCode(0);
+        $this->artisan('avvisi:invia')->assertExitCode(0);
         $this->assertCount(1, $this->partite(RiepilogoAvvisiNotification::class, $this->operaio));
     }
 
@@ -501,7 +518,7 @@ class InviaAvvisiTest extends TestCase
         $eventi = collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events())
             ->filter(fn ($e) => str_contains((string) $e->command, 'avvisi:invia'));
 
-        $this->assertCount(2, $eventi);
+        $this->assertCount(1, $eventi, 'una sola voce: il comando decide quali giri cadono');
         foreach ($eventi as $e) {
             $this->assertTrue($e->withoutOverlapping);
             $this->assertSame(10, $e->expiresAt);
@@ -514,7 +531,7 @@ class InviaAvvisiTest extends TestCase
         DB::table('avvisi_in_attesa')->insert([
             'id_notifica' => (string) \Illuminate\Support\Str::uuid(), 'destinatario_tipo' => 'utente',
             'id_utente' => $this->operaio->id, 'email' => '', 'categoria' => 'assegnazioni', 'ritmo' => 'ora',
-            'id_segnalazione' => 1, 'tipo' => 'OperatoreAssegnatoNotification', 'notifica' => 'x', 'tentativi' => 3,
+            'id_segnalazione' => 1, 'tipo' => 'SegnalazioneChiusaNotification', 'notifica' => 'x', 'tentativi' => 3,
             'scartata_at' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]);
 
@@ -545,7 +562,7 @@ class InviaAvvisiTest extends TestCase
 
         $storico = \App\Models\NotificaSegnalazione::query()->orderBy('id_segnalazione')->get();
         $this->assertSame($ids, $storico->pluck('id_segnalazione')->map(fn ($id) => (int) $id)->all());
-        $this->assertSame(['OperatoreAssegnatoNotification'], $storico->pluck('tipo')->unique()->values()->all());
+        $this->assertSame(['SegnalazioneChiusaNotification'], $storico->pluck('tipo')->unique()->values()->all());
         $this->assertSame(['mail:riepilogo'], $storico->pluck('canale')->unique()->values()->all());
         $this->assertSame(0, $this->inAttesa());
     }

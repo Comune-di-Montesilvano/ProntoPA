@@ -8,14 +8,23 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 
 /**
- * Quando parte il riepilogo degli avvisi: regole condivise tra `avvisi:invia` (che decide se è il momento)
- * e la scheda (che dice quando partirà un avviso in attesa).
- * Giro orario: ogni ora piena in fascia (estremi inclusi) e alla chiusura portata al quarto d'ora.
- * Giro del mattino: a `digest_ora` nei giorni lavorativi.
+ * Quando parte il riepilogo degli avvisi (1.0.23): regole condivise tra `avvisi:invia` (che decide quali
+ * giri cadono adesso) e la scheda (che dice quando partirà un avviso in attesa). Solo giorni lavorativi.
+ * - mattino: a `digest_ora`, porta tutti i ritmi e il quadro;
+ * - pomeriggio: a `avvisi_ora_pomeriggio` (se in fascia), porta `due_volte` e `due_ore`;
+ * - ogni 2 ore: ore piene da quella di apertura, a passo 2, più la chiusura portata al quarto d'ora.
+ * Un giro porta con sé anche le righe dei ritmi più frequenti: `giorno` ⊃ `due_volte` ⊃ `due_ore`.
  */
 final class ProssimoGiro
 {
     private const GIORNI_ORIZZONTE = 14;
+
+    /** Ritmi inviati da ciascun giro (il mattino vince se coincide con altri). */
+    private const GIRO_MATTINO = [Categorie::RITMO_GIORNO, Categorie::RITMO_DUE_VOLTE, Categorie::RITMO_DUE_ORE];
+
+    private const GIRO_POMERIGGIO = [Categorie::RITMO_DUE_VOLTE, Categorie::RITMO_DUE_ORE];
+
+    private const GIRO_DUE_ORE = [Categorie::RITMO_DUE_ORE];
 
     public function __construct(private readonly CalendarioUfficio $calendario) {}
 
@@ -33,8 +42,8 @@ final class ProssimoGiro
         return $resto === 0 ? $c : $c->addMinutes(15 - $resto);
     }
 
-    /** Orari del giro orario di un giorno (vuoto se chiuso). @return list<Carbon> */
-    public function orariDelGiorno(CarbonInterface $giorno): array
+    /** Orari del giro ogni 2 ore di un giorno (vuoto se chiuso). @return list<Carbon> */
+    public function orariDueOre(CarbonInterface $giorno): array
     {
         $fascia = $this->calendario->fascia($giorno);
         if ($fascia === null) {
@@ -42,36 +51,55 @@ final class ProssimoGiro
         }
         [$apertura, $chiusura] = $fascia;
 
-        $orari = [];
-        for ($o = $apertura->copy()->startOfHour(); $o->lte($chiusura); $o->addHour()) {
-            if ($o->gte($apertura)) {
-                $orari[] = $o->copy();
-            }
+        $primo = $apertura->copy()->startOfHour();
+        if ($primo->lt($apertura)) {
+            $primo->addHour();
         }
-        $orari[] = self::aiQuartiDOra($chiusura);
-
-        usort($orari, fn (Carbon $a, Carbon $b) => $a->getTimestamp() <=> $b->getTimestamp());
+        $orari = [];
+        for ($o = $primo->copy(); $o->lte($chiusura); $o->addHours(2)) {
+            $orari[] = $o->copy();
+        }
+        $fine = self::aiQuartiDOra($chiusura);
+        if (! collect($orari)->contains(fn (Carbon $o) => $o->equalTo($fine))) {
+            $orari[] = $fine;
+        }
 
         return $orari;
     }
 
-    public function eOrarioDelGiro(CarbonInterface $momento): bool
+    /**
+     * Ritmi da inviare nel quarto d'ora `$momento` (già normalizzato): mattino, pomeriggio, ogni 2 ore
+     * o nessuno. @return list<string>
+     */
+    public function giriAl(CarbonInterface $momento): array
     {
-        foreach ($this->orariDelGiorno($momento) as $orario) {
+        $momento = Carbon::instance($momento)->setTimezone((string) config('app.timezone'));
+        if ($this->calendario->fascia($momento) === null) {
+            return [];
+        }
+        $primaDi = $momento->copy()->subMinute();
+
+        if ($this->mattino($primaDi)?->equalTo($momento)) {
+            return self::GIRO_MATTINO;
+        }
+        if ($this->pomeriggio($primaDi)?->equalTo($momento)) {
+            return self::GIRO_POMERIGGIO;
+        }
+        foreach ($this->orariDueOre($momento) as $orario) {
             if ($orario->equalTo($momento)) {
-                return true;
+                return self::GIRO_DUE_ORE;
             }
         }
 
-        return false;
+        return [];
     }
 
-    /** Prossimo giro orario strettamente dopo `$da`. */
-    public function orario(CarbonInterface $da): ?Carbon
+    /** Prossimo giro ogni 2 ore strettamente dopo `$da`. */
+    public function dueOre(CarbonInterface $da): ?Carbon
     {
         $giorno = Carbon::instance($da)->setTimezone((string) config('app.timezone'))->startOfDay();
         for ($i = 0; $i <= self::GIORNI_ORIZZONTE; $i++, $giorno = $giorno->copy()->addDay()) {
-            foreach ($this->orariDelGiorno($giorno) as $orario) {
+            foreach ($this->orariDueOre($giorno) as $orario) {
                 if ($orario->gt($da)) {
                     return $orario;
                 }
@@ -84,34 +112,51 @@ final class ProssimoGiro
     /** Prossimo giro del mattino strettamente dopo `$da`. */
     public function mattino(CarbonInterface $da): ?Carbon
     {
-        $ora = (string) Impostazione::get('digest_ora', '07:30');
+        return $this->allOra((string) Impostazione::get('digest_ora', '07:30'), '07:30', $da, false);
+    }
+
+    /** Prossimo giro del pomeriggio strettamente dopo `$da` (solo se l'ora cade nella fascia del giorno). */
+    public function pomeriggio(CarbonInterface $da): ?Carbon
+    {
+        return $this->allOra((string) Impostazione::get('avvisi_ora_pomeriggio', '14:00'), '14:00', $da, true);
+    }
+
+    /** Quando parte un avviso in attesa: il primo giro futuro che porta il suo ritmo (`ora` legacy = `due_ore`). */
+    public function perRitmo(string $ritmo, CarbonInterface $da): ?Carbon
+    {
+        $candidati = match ($ritmo) {
+            Categorie::RITMO_GIORNO => [$this->mattino($da)],
+            Categorie::RITMO_DUE_VOLTE => [$this->mattino($da), $this->pomeriggio($da)],
+            Categorie::RITMO_DUE_ORE, Categorie::RITMO_ORA_LEGACY => [$this->mattino($da), $this->pomeriggio($da), $this->dueOre($da)],
+            default => [],
+        };
+        $candidati = array_filter($candidati);
+
+        return $candidati === [] ? null : collect($candidati)->sortBy(fn (Carbon $c) => $c->getTimestamp())->first();
+    }
+
+    private function allOra(string $ora, string $default, CarbonInterface $da, bool $soloInFascia): ?Carbon
+    {
         if (! preg_match('/^([01]\d|2[0-3]):([0-5]\d)$/', $ora, $m)) {
-            $m = [null, '07', '30'];
+            preg_match('/^(\d\d):(\d\d)$/', $default, $m);
         }
 
         $giorno = Carbon::instance($da)->setTimezone((string) config('app.timezone'))->startOfDay();
         for ($i = 0; $i <= self::GIORNI_ORIZZONTE; $i++, $giorno = $giorno->copy()->addDay()) {
-            if ($this->calendario->fascia($giorno) === null) {
+            $fascia = $this->calendario->fascia($giorno);
+            if ($fascia === null) {
                 continue;
             }
-            $giro = $giorno->copy()->setTime((int) $m[1], (int) $m[2]);
+            // Al quarto d'ora: lo schedule gira ogni 15 minuti (07:40 → 07:45).
+            $giro = self::aiQuartiDOra($giorno->copy()->setTime((int) $m[1], (int) $m[2]));
+            if ($soloInFascia && ($giro->lt($fascia[0]) || $giro->gt($fascia[1]))) {
+                continue;
+            }
             if ($giro->gt($da)) {
                 return $giro;
             }
         }
 
         return null;
-    }
-
-    /** Quando parte un avviso in attesa: `ora` col primo giro utile (orario o del mattino), `giorno` col mattino. */
-    public function perRitmo(string $ritmo, CarbonInterface $da): ?Carbon
-    {
-        if ($ritmo !== Categorie::RITMO_ORA_LEGACY) {
-            return $this->mattino($da);
-        }
-
-        $candidati = array_filter([$this->orario($da), $this->mattino($da)]);
-
-        return $candidati === [] ? null : collect($candidati)->sortBy(fn (Carbon $c) => $c->getTimestamp())->first();
     }
 }
