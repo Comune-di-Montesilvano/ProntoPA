@@ -225,7 +225,7 @@ services:
 
   redis:
     <<: [*hardening, *db-caps]
-    image: redis:8.0-alpine@sha256:5f61955be8ab2ccee9372b84ae4d4da2e2b156f87281e3f218544055e7ee04d4
+    image: redis:8.12-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
     volumes:
       - redis_data:/data
     networks:
