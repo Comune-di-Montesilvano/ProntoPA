@@ -132,7 +132,7 @@ CMD ["php-fpm"]
 # Stage 3: Nginx + compiled static assets
 # Target: web
 ############################################
-FROM nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de AS web
+FROM nginx:1.31-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae AS web
 
 ARG APK_REFRESH=none
 RUN echo "apk refresh ${APK_REFRESH}" && apk upgrade --no-cache
