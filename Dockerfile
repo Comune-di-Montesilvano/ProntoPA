@@ -6,7 +6,7 @@
 # Rebuild solo se cambia PHP version o lista extension.
 ############################################
 # Immagini base fissate per digest: Dependabot (ecosistema docker) aggiorna tag e digest.
-FROM php:8.5-fpm-alpine@sha256:51414d5291758fe27f58a64c7e8a078465d32cc7dcef7bda803f5b36019802e0 AS php-extensions
+FROM php:8.6-fpm-alpine@sha256:04449e23e7c3dd2efab51369fae9c52a219567808b4134e434479f8b22b147ae AS php-extensions
 
 # Layer 1: runtime libs — quasi mai cambia, cache molto stabile
 RUN --mount=type=cache,id=apk-${TARGETARCH},target=/var/cache/apk \
@@ -82,7 +82,7 @@ RUN composer run-script post-autoload-dump \
 # Stage 2: PHP-FPM production image
 # Target: app — base pulita, no Node, no composer, no build tools
 ############################################
-FROM php:8.5-fpm-alpine@sha256:51414d5291758fe27f58a64c7e8a078465d32cc7dcef7bda803f5b36019802e0 AS app
+FROM php:8.6-fpm-alpine@sha256:04449e23e7c3dd2efab51369fae9c52a219567808b4134e434479f8b22b147ae AS app
 
 # Data del giorno dal workflow: cambia una volta al giorno e invalida il layer,
 # così il rebuild giornaliero applica le patch Alpine anche con la cache GHA.
