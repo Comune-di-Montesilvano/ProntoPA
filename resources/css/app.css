@@ -328,48 +328,73 @@
 }
 
 /* ── Cronogramma della segnalazione (scheda/_cronogramma) ───────────────── */
-.pa-crono { position: relative; padding: 30px 0 16px; }
-.pa-crono-barra { position: relative; height: 28px; border-radius: 6px; background: var(--slate-100, #F1F3F7); }
-.pa-crono-chiuso { position: absolute; top: -14px; bottom: 0; background: rgb(241 243 247 / .55); border-radius: 4px;
-  display: flex; justify-content: center; pointer-events: none; z-index: 1; }
-.pa-crono-chiuso span { font-size: 10px; letter-spacing: .06em; color: var(--slate-500); line-height: 12px; white-space: nowrap; }
-.pa-crono-tratto { position: absolute; top: 4px; bottom: 4px; min-width: 3px; border-radius: 4px; cursor: default; outline: none; }
+/* Si legge da solo, senza legenda: ogni tratto dice cosa e chi, le bandierine gli eventi singoli,
+   sotto solo le date dei passaggi e i mesi. La scala non è lineare (Cronogramma::pesa). */
+.pa-crono { position: relative; padding: calc(8px + var(--piani, 1) * 26px) 0 4px; }
+.pa-crono-barra { position: relative; height: 46px; }
+.pa-crono-tratto { position: absolute; top: 0; bottom: 0; min-width: 3px; border-radius: 5px; cursor: default; outline: none;
+  box-shadow: inset -2px 0 0 #fff; }
 .pa-crono-tratto:focus-visible, .pa-crono-marcatore:focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--ente-primary); }
-.pa-crono-nuova, .pa-crono-c-nuova { background: repeating-linear-gradient(135deg, var(--slate-300) 0 4px, var(--slate-200) 4px 8px); }
-.pa-crono-in-carico, .pa-crono-c-in-carico { background: var(--ente-primary); }
-.pa-crono-assegnata, .pa-crono-c-assegnata { background: var(--violet); }
-.pa-crono-ditta, .pa-crono-c-ditta { background: #0d9488; }
-.pa-crono-scritta { position: absolute; inset: 0; padding: 0 6px 0 12px; font-size: 11px; font-weight: 600; line-height: 20px; color: #fff;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
-.pa-crono-preventivo, .pa-crono-c-preventivo { background: var(--amber); }
-.pa-crono-sospesa, .pa-crono-c-sospesa, .pa-crono-attesa, .pa-crono-c-attesa { background: repeating-linear-gradient(135deg, var(--amber) 0 4px, var(--amber-100) 4px 8px); }
-.pa-crono-attesa, .pa-crono-c-attesa { background: repeating-linear-gradient(135deg, var(--amber-600) 0 3px, var(--amber-100) 3px 6px); }
-.pa-crono-completata, .pa-crono-c-completata { background: var(--emerald); }
-.pa-crono-finale, .pa-crono-c-finale { background: var(--slate-500); }
-.pa-crono-non-noto, .pa-crono-c-non-noto { background: var(--slate-200); }
-.pa-crono-superata { position: absolute; bottom: -5px; height: 3px; background: var(--rose); border-radius: 2px; }
-.pa-crono-linea { position: absolute; top: -6px; bottom: -6px; width: 0; border-left: 2px solid var(--ink); pointer-events: none; z-index: 1; }
-.pa-crono-linea.pa-crono-etichetta-sotto span { top: auto; bottom: -38px; }
-.pa-crono-linea.pa-crono-etichetta-sinistra span { transform: translateX(calc(-100% - 4px)); }
-.pa-crono-linea span { position: absolute; top: -14px; transform: translateX(-50%); font-size: 10px; color: var(--slate-600); white-space: nowrap; }
-.pa-crono-linea-scadenza { border-left: 2px dashed var(--rose); }
-.pa-crono-linea-scadenza span { color: var(--rose); }
-.pa-crono-marcatore { position: absolute; top: -9px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%;
-  border: 2px solid #fff; outline: none; z-index: 2; }
-.pa-crono-m-risposta, .pa-crono-c-risposta { background: var(--emerald); }
-.pa-crono-m-risegnalata, .pa-crono-c-risegnalata { background: var(--amber); }
-.pa-crono-m-nota, .pa-crono-c-nota { background: var(--ente-primary); }
-.pa-crono-m-pausa, .pa-crono-c-pausa { background: #fff; border-color: var(--amber); }
-.pa-crono-c-chiuso { background: rgb(148 163 184 / .3); }
-/* Passaggio di mano (presa in carico, assegnata…): pallino bianco sulla barra, all'inizio del tratto. */
-.pa-crono-m-passaggio { top: 7px; width: 14px; height: 14px; margin-left: -7px; background: #fff; border: 3px solid var(--ink); z-index: 3; }
-.pa-crono-c-passaggio { width: 10px; border-radius: 50%; background: #fff; border: 2px solid var(--ink); }
-.pa-crono-eventi { position: relative; height: 20px; margin-top: 8px; }
-.pa-crono-eventi span { position: absolute; transform: translateX(-50%); font-size: 13px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.pa-crono-nuova { background: repeating-linear-gradient(135deg, var(--slate-200) 0 5px, var(--slate-100) 5px 10px); }
+.pa-crono-in-carico { background: var(--ente-primary); }
+.pa-crono-assegnata { background: var(--violet); }
+.pa-crono-ditta { background: #0d9488; }
+.pa-crono-preventivo { background: var(--amber-600); }
+.pa-crono-sospesa, .pa-crono-attesa { background: repeating-linear-gradient(135deg, var(--amber-600) 0 5px, #b45309 5px 10px); }
+.pa-crono-completata { background: var(--emerald); }
+.pa-crono-finale { background: var(--slate-500); }
+.pa-crono-non-noto { background: var(--slate-200); }
+.pa-crono-scritta { position: absolute; inset: 0; padding: 0 6px 0 8px; display: flex; flex-direction: column; justify-content: center;
+  color: #fff; pointer-events: none; overflow: hidden; }
+.pa-crono-scritta > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 16px; }
+.pa-crono-cosa { font-size: 12px; font-weight: 700; }
+.pa-crono-chi { font-size: 12px; font-weight: 500; opacity: .9; }
+.pa-crono-nuova .pa-crono-scritta, .pa-crono-non-noto .pa-crono-scritta { color: var(--slate-700); }
+.pa-crono-scritta.pa-crono-scritta-iniziali { padding: 0 2px 0 5px; }
+.pa-crono-scritta.pa-crono-scritta-iniziali > span { text-overflow: clip; }
+/* Da oggi alla scadenza: vuoto tratteggiato, con quanto manca. */
+.pa-crono-resto { position: absolute; top: 0; bottom: 0; border: 1.5px dashed var(--slate-300); border-left: 0; border-radius: 0 5px 5px 0;
+  display: flex; align-items: center; justify-content: center; overflow: hidden; pointer-events: none; }
+.pa-crono-resto span { padding: 0 6px; font-size: 12px; color: var(--slate-500); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pa-crono-superata { position: absolute; bottom: -6px; height: 3px; background: var(--rose); border-radius: 2px; }
+/* Bandierine: asta fino in fondo alla barra, drappo col testo; --piano le impila quando sono vicine. */
+.pa-crono-bandiera { --colore: var(--ink); position: absolute; top: calc(-8px - (var(--piano, 0) + 1) * 26px); bottom: 0; width: 0;
+  margin-left: -1px; border-left: 2px solid var(--colore); pointer-events: none; z-index: 4; }
+.pa-crono-bandiera span { position: absolute; top: 0; left: 0; padding: 0 12px 0 7px; line-height: 21px; font-size: 12px; font-weight: 600;
+  color: #fff; background: var(--colore); white-space: nowrap; clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 50%, 100% 100%, 0 100%); }
+.pa-crono-verso-sinistra span { left: auto; right: -2px; padding: 0 7px 0 12px; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 7px 50%); }
+.pa-crono-b-inizio { --colore: var(--slate-600); }
+.pa-crono-b-oggi { --colore: var(--ink); }
+.pa-crono-b-scadenza { --colore: var(--rose); border-left-style: dashed; }
+.pa-crono-b-scaduta { --colore: var(--rose); }
+.pa-crono-b-fine { --colore: var(--emerald); }
+.pa-crono-b-fine-senza { --colore: var(--slate-500); }
+/* Note, solleciti, pause: icona sul bordo alto della barra. */
+.pa-crono-marcatore { --colore: var(--ente-primary); position: absolute; top: -11px; width: 22px; height: 22px; margin-left: -11px;
+  display: grid; place-items: center; border-radius: 50%; background: #fff; border: 1.5px solid var(--colore); color: var(--colore);
+  font-size: 10px; outline: none; z-index: 5; }
+.pa-crono-m-scuola { --colore: var(--violet); }
+.pa-crono-m-risposta { --colore: var(--emerald); }
+.pa-crono-m-nota { --colore: var(--slate-600); }
+.pa-crono-m-lavoro { --colore: #0d9488; }
+.pa-crono-m-richiesta { --colore: var(--ente-primary); }
+.pa-crono-m-risegnalata, .pa-crono-m-pausa { --colore: var(--amber-600); }
+.pa-crono-riga-2 { top: -36px; }
+/* Avvisi partiti: punti piccoli sul bordo basso, per non confondersi con chi ha scritto. */
+.pa-crono-m-avviso { --colore: var(--slate-500); width: 18px; height: 18px; margin-left: -9px; font-size: 9px; }
+.pa-crono-marcatore.pa-crono-sotto { top: auto; bottom: -9px; }
+.pa-crono-marcatore.pa-crono-sotto.pa-crono-riga-2 { bottom: -9px; margin-left: 2px; }
+.pa-crono-sotto > .pa-crono-fumetto { bottom: auto; top: calc(100% + 8px); }
+.pa-crono-quanti { position: absolute; top: -9px; right: -9px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px;
+  background: var(--colore); color: #fff; font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; }
+/* Date dei passaggi: una tacca e il giorno, sotto il punto in cui cambia il tratto. */
+.pa-crono-eventi { position: relative; height: 24px; margin-top: 10px; }
+.pa-crono-eventi span { position: absolute; top: 6px; transform: translateX(-50%); font-size: 12px; font-weight: 600; color: var(--slate-700); white-space: nowrap; }
+.pa-crono-eventi span::before { content: ""; position: absolute; left: 50%; top: -7px; width: 1px; height: 5px; background: var(--slate-400); }
 .pa-crono-eventi span.pa-crono-evento-destra { transform: translateX(-100%); }
+.pa-crono-eventi span.pa-crono-evento-destra::before { left: calc(100% - 1px); }
 .pa-crono-eventi span.pa-crono-evento-sinistra { transform: none; }
-.pa-crono-riga-2 { top: -23px; }
-.pa-crono-quanti { position: absolute; top: -12px; left: 8px; font-size: 10px; font-weight: 600; color: var(--slate-700); }
+.pa-crono-eventi span.pa-crono-evento-sinistra::before { left: 0; }
 .pa-crono-fumetto { display: none; position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%);
   z-index: 10; min-width: 200px; max-width: 280px; padding: 8px 10px; border-radius: 8px; background: #fff;
   border: 1px solid var(--slate-200); box-shadow: 0 8px 24px rgb(15 23 42 / .18);
@@ -380,26 +405,13 @@
 .pa-crono-marcatore:focus > .pa-crono-fumetto { display: flex; }
 .pa-crono-fumetto.pa-crono-fumetto-destra { left: auto; right: 0; transform: none; }
 .pa-crono-fumetto.pa-crono-fumetto-sinistra { left: 0; transform: none; }
-.pa-crono-tacche { position: relative; height: 20px; margin-top: 6px; }
-.pa-crono-tacche span { position: absolute; transform: translateX(-50%); font-size: 13px; color: var(--slate-500); white-space: nowrap; }
-.pa-crono-tacche span.pa-crono-tacca-sinistra { transform: none; }
-.pa-crono-tacche span.pa-crono-tacca-destra { transform: translateX(-100%); }
-.pa-crono-mesi { position: relative; height: 18px; margin-top: 4px; }
+.pa-crono-mesi { position: relative; height: 20px; margin-top: 2px; border-top: 1px solid var(--slate-200); }
 .pa-crono-mesi span { position: absolute; top: 0; bottom: 0; padding-left: 6px; border-left: 1px solid var(--slate-300);
-  font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--slate-500); line-height: 18px;
-  white-space: nowrap; overflow: hidden; background: rgb(241 243 247 / .55); }
-.pa-crono-mesi span:first-child { border-left: 0; }
-.pa-crono-legenda { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--slate-600); }
-.pa-crono-legenda li { display: inline-flex; align-items: center; gap: 6px; }
-.pa-crono-campione { display: inline-block; width: 14px; height: 10px; border-radius: 3px; }
-.pa-crono-c-risposta, .pa-crono-c-risegnalata, .pa-crono-c-nota, .pa-crono-c-pausa { width: 10px; border-radius: 50%; border: 2px solid transparent; }
-.pa-crono-c-pausa { border-color: var(--amber); }
+  font-size: 12px; color: var(--slate-500); line-height: 20px; white-space: nowrap; overflow: hidden; }
+.pa-crono-mesi span:first-child { border-left: 0; padding-left: 0; }
 @media (max-width: 767px) {
-  .pa-crono-tacche span { font-size: 11px; }
-  .pa-crono-tacche span:not(:nth-child(3n+1)) { display: none; }
-  .pa-crono-eventi span { font-size: 12px; }
+  .pa-crono-chi { display: none; }
   .pa-crono-eventi span:not(:first-child):not(:last-child) { display: none; }
-  .pa-crono-chiuso span { display: none; }
 }
 
 /* ── Quattro fatti in testa alla scheda gestore (scheda/_fatti) ─────────── */
