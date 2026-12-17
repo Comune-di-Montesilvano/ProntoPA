@@ -55,6 +55,25 @@ class CambiaTipologiaTest extends TestCase
         ]);
     }
 
+    public function test_gestore_che_perde_la_visibilita_torna_alla_dashboard(): void
+    {
+        $gestore = User::factory()->create(['gestore_tutte_tipologie' => false, 'attivo' => true]);
+        $gestore->assignRole('gestore');
+        $gestore->tipologieGestite()->sync([$this->id('IMPIANTO IDRICO')]);
+        $s = Segnalazione::factory()->create([
+            'id_stato_segnalazione' => 1,
+            'id_operatore_assegnato' => 0,
+            'id_tipologia_segnalazione' => $this->id('IMPIANTO IDRICO'),
+        ]);
+        $this->actingAs($gestore)->get(route('segnalazioni.show', $s->id_segnalazione))->assertOk();
+
+        $this->actingAs($gestore)
+            ->patch(route('segnalazioni.tipologia', $s->id_segnalazione), ['id_tipologia_segnalazione' => $this->id('IMPIANTO ELETTRICO')])
+            ->assertRedirect(route('dashboard'))->assertSessionHas('success');
+
+        $this->assertSame($this->id('IMPIANTO ELETTRICO'), (int) $s->fresh()->id_tipologia_segnalazione);
+    }
+
     public function test_tipologia_disattivata_o_inesistente_rifiutata(): void
     {
         $s = Segnalazione::factory()->create(['id_stato_segnalazione' => 1, 'id_tipologia_segnalazione' => $this->id('IMPIANTO IDRICO')]);
