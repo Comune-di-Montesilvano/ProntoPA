@@ -4,6 +4,26 @@ Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.0.0/).
 Per il dettaglio funzionalità per release vedi [TODO.md](TODO.md) (roadmap
 completata) e [PIANO-SVILUPPO.md](PIANO-SVILUPPO.md) (piano/motivazioni).
 
+## [1.0.31] - 2026-12-17
+
+### Modificato
+- «Com'è andata finora» rifatto per leggersi senza legenda. Ogni tratto della barra dice su due righe cosa
+  succedeva e chi aveva il lavoro (o da quanto, se nessuno). Bandierine sopra la barra per gli eventi singoli
+  (Aperta, Oggi, Scadenza/Scaduta, Completata) e coda tratteggiata fino alla scadenza («ancora 4 giorni»).
+  Sotto la barra tutte le date, solo il giorno, e la fascia dei mesi (dicembre comincia dal primo passaggio di
+  dicembre); in un giorno solo, le ore e il giorno intero («Giovedì 17 dicembre»).
+- La scala del tempo non è più lineare: ogni tratto ha una larghezza minima e cresce poco con la durata, così
+  un passaggio di pochi minuti si legge accanto a settimane di attesa.
+- Messaggi, note e avvisi sono punti sulla barra nel momento in cui sono successi: sopra chi ha scritto
+  (scuola, risposte del comune, note interne, ditta/operai, solleciti, richieste di informazioni), sotto gli
+  avvisi partiti (solo gestore). Il fumetto dice chi, quando e il testo.
+- Tolti tacche dei lunedì, fasce dei fine settimana e legenda; i giorni lavorativi nel fumetto compaiono solo
+  quando dicono qualcosa.
+
+### Corretto
+- Dopo una chiusura della ditta e la riapertura, i tratti successivi («Completata», la riapertura) risultavano
+  ancora della ditta.
+
 ## [1.0.30] - 2026-12-17
 
 ### Corretto

@@ -16,19 +16,17 @@
             @endif
         </div>
 
-        <div class="pa-crono">
+        @php $piani = 1 + max(array_map(fn ($b) => $b['piano'], $c['bandiere'] ?: [['piano' => 0]])); @endphp
+        <div class="pa-crono" style="--piani: {{ $piani }}">
             <div class="pa-crono-barra">
-                @foreach($c['chiusi'] as $chiuso)
-                    <div class="pa-crono-chiuso" style="left: {{ $pct($chiuso['sinistra']) }}; width: {{ $pct($chiuso['larghezza']) }}" aria-hidden="true">
-                        @if($chiuso['etichetta'])<span>{{ $chiuso['etichetta'] }}</span>@endif
-                    </div>
-                @endforeach
-
                 @foreach($c['tratti'] as $tratto)
                     <div class="pa-crono-tratto pa-crono-{{ $tratto['classe'] }}" tabindex="0"
                          style="left: {{ $pct($tratto['sinistra']) }}; width: {{ $pct($tratto['larghezza']) }}"
                          aria-label="{{ $etichettaAria($tratto['fumetto']) }}">
-                        @if($tratto['scritta'])<span class="pa-crono-scritta" aria-hidden="true">{{ $tratto['scritta'] }}</span>@endif
+                        <span class="pa-crono-scritta {{ $tratto['iniziali'] ? 'pa-crono-scritta-iniziali' : '' }}" aria-hidden="true">
+                            <span class="pa-crono-cosa">{{ $tratto['cosa'] }}</span>
+                            @if($tratto['scritta'])<span class="pa-crono-chi">{{ $tratto['scritta'] }}</span>@endif
+                        </span>
                         <span class="pa-crono-fumetto {{ $lato($tratto['sinistra'] + $tratto['larghezza'] / 2) }}" aria-hidden="true">
                             @foreach($righe($tratto['fumetto']) as $i => $riga)
                                 <span class="{{ $i === 0 ? 'font-semibold text-[var(--ink)]' : '' }}">{{ $riga }}</span>
@@ -37,20 +35,28 @@
                     </div>
                 @endforeach
 
+                @if($c['resto'])
+                    <div class="pa-crono-resto" style="left: {{ $pct($c['resto']['sinistra']) }}; width: {{ $pct($c['resto']['larghezza']) }}">
+                        <span>{{ $c['resto']['testo'] }}</span>
+                    </div>
+                @endif
                 @if($c['superata_da'] !== null)
                     <div class="pa-crono-superata" style="left: {{ $pct($c['superata_da']) }}; width: {{ $pct(max(0, $c['fine_reale'] - $c['superata_da'])) }}" aria-hidden="true"></div>
                 @endif
-                @php $vicine = $c['scadenza'] !== null && $c['ora'] !== null && abs($c['scadenza'] - $c['ora']) < 8; @endphp
-                @if($c['scadenza'] !== null)
-                    <div class="pa-crono-linea pa-crono-linea-scadenza {{ $vicine ? 'pa-crono-etichetta-sotto' : '' }} {{ $c['scadenza'] > 90 ? 'pa-crono-etichetta-sinistra' : '' }}" style="left: {{ $pct($c['scadenza']) }}" aria-hidden="true"><span>scadenza</span></div>
-                @endif
-                @if($c['ora'] !== null)
-                    <div class="pa-crono-linea pa-crono-linea-ora {{ $c['ora'] > 90 ? 'pa-crono-etichetta-sinistra' : '' }}" style="left: {{ $pct($c['ora']) }}" aria-hidden="true"><span>adesso</span></div>
-                @endif
 
+                {{-- Eventi singoli: bandierina con il testo, asta fino in fondo alla barra. --}}
+                @foreach($c['bandiere'] as $b)
+                    <div class="pa-crono-bandiera pa-crono-b-{{ $b['tipo'] }} pa-crono-verso-{{ $b['verso'] }}" style="left: {{ $pct($b['posizione']) }}; --piano: {{ $b['piano'] }}">
+                        <span>{{ $b['testo'] }}</span>
+                    </div>
+                @endforeach
+
+                @php $icone = ['scuola' => 'fa-school', 'risposta' => 'fa-reply', 'nota' => 'fa-note-sticky', 'lavoro' => 'fa-helmet-safety',
+                    'richiesta' => 'fa-question', 'risegnalata' => 'fa-bell', 'pausa' => 'fa-pause', 'avviso' => 'fa-envelope']; @endphp
                 @foreach($c['marcatori'] as $m)
-                    <div class="pa-crono-marcatore pa-crono-m-{{ $m['tipo'] }} {{ ($m['riga'] ?? 0) ? 'pa-crono-riga-2' : '' }}" tabindex="0" style="left: {{ $pct($m['posizione']) }}"
+                    <div class="pa-crono-marcatore pa-crono-m-{{ $m['tipo'] }} {{ ($m['riga'] ?? 0) ? 'pa-crono-riga-2' : '' }} {{ ($m['sotto'] ?? false) ? 'pa-crono-sotto' : '' }}" tabindex="0" style="left: {{ $pct($m['posizione']) }}"
                          aria-label="{{ $etichettaAria($m['fumetto']) }}">
+                        <span aria-hidden="true"><i class="fas {{ $icone[$m['tipo']] ?? 'fa-circle' }}"></i></span>
                         @if($m['quanti'] > 1)<span class="pa-crono-quanti" aria-hidden="true">{{ $m['quanti'] }}</span>@endif
                         <span class="pa-crono-fumetto {{ $lato($m['posizione']) }}" aria-hidden="true">
                             @foreach(explode("\n", $m['fumetto']) as $riga)
@@ -61,24 +67,15 @@
                 @endforeach
             </div>
 
-            @if($c['eventi'] ?? [])
-                @php $righeEventi = 1 + max(array_map(fn ($e) => $e['riga'] ?? 0, $c['eventi'])); @endphp
-                <div class="pa-crono-eventi" style="height: {{ $righeEventi * 20 }}px" aria-hidden="true">
+            @if($c['eventi'])
+                <div class="pa-crono-eventi" aria-hidden="true">
                     @foreach($c['eventi'] as $evento)
-                        <span class="{{ $evento['posizione'] > 80 ? 'pa-crono-evento-destra' : ($evento['posizione'] < 10 ? 'pa-crono-evento-sinistra' : '') }}"
-                              style="left: {{ $pct($evento['posizione']) }}; top: {{ ($evento['riga'] ?? 0) * 20 }}px">{{ $evento['testo'] }}</span>
+                        <span class="{{ $evento['posizione'] > 97 ? 'pa-crono-evento-destra' : ($evento['posizione'] < 3 ? 'pa-crono-evento-sinistra' : '') }}" style="left: {{ $pct($evento['posizione']) }}">{{ $evento['testo'] }}</span>
                     @endforeach
                 </div>
             @endif
 
-            <div class="pa-crono-tacche" aria-hidden="true">
-                @foreach($c['tacche'] as $tacca)
-                    <span class="{{ $tacca['posizione'] < 3 ? 'pa-crono-tacca-sinistra' : ($tacca['posizione'] > 97 ? 'pa-crono-tacca-destra' : '') }}"
-                          style="left: {{ $pct($tacca['posizione']) }}">{{ $tacca['testo'] }}</span>
-                @endforeach
-            </div>
-
-            @if($c['mesi'] ?? [])
+            @if($c['mesi'])
                 <div class="pa-crono-mesi" aria-hidden="true">
                     @foreach($c['mesi'] as $mese)
                         <span style="left: {{ $pct($mese['sinistra']) }}; width: {{ $pct($mese['larghezza']) }}">{{ $mese['nome'] }}</span>
@@ -86,13 +83,5 @@
                 </div>
             @endif
         </div>
-
-        @if($c['legenda'])
-            <ul class="pa-crono-legenda" aria-label="Legenda">
-                @foreach($c['legenda'] as $classe => $voce)
-                    <li><span class="pa-crono-campione pa-crono-c-{{ $classe }}" aria-hidden="true"></span>{{ $voce }}</li>
-                @endforeach
-            </ul>
-        @endif
     </section>
 @endif

@@ -73,8 +73,8 @@ class CronogrammaTest extends TestCase
         $c = $this->crono($s, '2026-11-16 10:00:00');
 
         $this->assertSame(['nuova', 'in-carico'], array_column($c['tratti'], 'classe'));
-        $this->assertStringStartsWith('In carico a Anna Gestore · presa in carico ven 13, 08:16', $c['tratti'][1]['fumetto']);
-        $this->assertSame(['passaggio', 'pausa'], array_column($c['marcatori'], 'tipo'));
+        $this->assertStringStartsWith('In carico a Anna Gestore · presa in carico ven 13 nov, 08:16', $c['tratti'][1]['fumetto']);
+        $this->assertSame(['pausa'], array_column($c['marcatori'], 'tipo'));
         $this->assertEqualsWithDelta($c['ora'], $this->somma($c), 0.0001);
         $this->assertEqualsWithDelta(0.0, $c['tratti'][0]['sinistra'], 0.0001);
         $this->assertSame('3 giorni senza che nessuno la aprisse · 3 giorni in carico (di cui 2 di fine settimana)', $c['riassunto']);
@@ -89,7 +89,7 @@ class CronogrammaTest extends TestCase
         $tratto = $this->crono($s, '2026-11-16 10:00:00')['tratti'][1];
 
         $this->assertStringContainsString('In carico a Anna Gestore', $tratto['fumetto']);
-        $this->assertStringContainsString('presa in carico ven 13, 08:16', $tratto['fumetto']);
+        $this->assertStringContainsString('presa in carico ven 13 nov, 08:16', $tratto['fumetto']);
     }
 
     public function test_fumetto_affidata_da(): void
@@ -102,7 +102,7 @@ class CronogrammaTest extends TestCase
         $tratto = $this->crono($s, '2026-11-16 10:00:00')['tratti'][1];
 
         $this->assertStringContainsString('In carico a Bruno Collega', $tratto['fumetto']);
-        $this->assertStringContainsString('affidata da Anna Gestore ven 13, 08:16', $tratto['fumetto']);
+        $this->assertStringContainsString('affidata da Anna Gestore ven 13 nov, 08:16', $tratto['fumetto']);
     }
 
     public function test_righe_doppie_fuse(): void
@@ -115,16 +115,18 @@ class CronogrammaTest extends TestCase
         $this->assertSame(['nuova', 'assegnata'], array_column($this->crono($s, '2026-11-12 09:00:00')['tratti'], 'classe'));
     }
 
-    public function test_fine_settimana_e_festivo_velati(): void
+    public function test_bandierine_aperta_oggi_scadenza_senza_date(): void
     {
-        $s = $this->segnalazione('2026-12-04 09:00:00');
+        $s = $this->segnalazione('2026-12-04 09:00:00', ['data_scadenza_sla' => '2026-12-14 14:00:00']);
 
         $c = $this->crono($s, '2026-12-09 12:00:00');
 
-        $this->assertCount(2, $c['chiusi']);
-        $this->assertSame('SABATO E DOMENICA', $c['chiusi'][0]['etichetta']);
-        $this->assertSame('FESTIVO', $c['chiusi'][1]['etichetta']);
-        $this->assertEqualsWithDelta(100.0, $this->somma($c), 0.0001);
+        $this->assertSame(['inizio', 'oggi', 'scadenza'], array_column($c['bandiere'], 'tipo'));
+        $this->assertSame(['Aperta', 'Oggi', 'Scadenza'], array_column($c['bandiere'], 'testo'));
+        // Le date stanno tutte sotto, solo il giorno: il mese è nella fascia.
+        $this->assertSame(['4', '9', '14'], array_column($c['eventi'], 'testo'));
+        $this->assertStringStartsWith('ancora ', $c['resto']['testo']);
+        $this->assertSame(['Dicembre'], array_column($c['mesi'], 'nome'));
     }
 
     public function test_scadenza_superata_ha_superata_da(): void
@@ -177,16 +179,12 @@ class CronogrammaTest extends TestCase
         // La scadenza mai raggiunta non allunga la barra: finisce alla chiusura.
         $this->assertSame('2026-12-17 13:23', $c['a']->format('Y-m-d H:i'));
         $this->assertNull($c['scadenza']);
-        $this->assertEqualsWithDelta(5 / 6 * 100, $c['tratti'][0]['larghezza'], 0.01);
-        // Tacche in orari, non in giorni.
-        $this->assertNotEmpty($c['tacche']);
-        foreach ($c['tacche'] as $t) {
-            $this->assertMatchesRegularExpression('/^\d{2}:\d{2}$/', $t['testo']);
-        }
-        // La chiusura ha la sua etichetta in fondo; nello stesso giorno le etichette dicono l'ora.
-        $this->assertSame('13:23 completata', end($c['eventi'])['testo']);
-        $this->assertEqualsWithDelta(100.0, end($c['eventi'])['posizione'], 0.0001);
-        $this->assertSame('13:17 aperta', $c['eventi'][0]['testo']);
+        // Nello stesso giorno sotto ci sono le ore, la fascia dice il giorno.
+        $this->assertSame(['13:17', '13:22', '13:23'], array_column($c['eventi'], 'testo'));
+        $this->assertSame(['Giovedì 17 dicembre'], array_column($c['mesi'], 'nome'));
+        $this->assertSame(['Aperta', 'Completata'], array_column($c['bandiere'], 'testo'));
+        // Scala a pesi: il minuto in carico si legge quanto i 5 minuti da nuova.
+        $this->assertGreaterThan(30.0, $c['tratti'][1]['larghezza']);
     }
 
     public function test_legacy_senza_storico_un_tratto_non_noto(): void
@@ -199,22 +197,7 @@ class CronogrammaTest extends TestCase
         $this->assertEqualsWithDelta(100.0, $this->somma($c), 0.0001);
     }
 
-    public function test_tacche_5_30_200_giorni(): void
-    {
-        $cinque = $this->crono($this->segnalazione('2026-11-10 09:00:00'), '2026-11-15 09:00:00');
-        $this->assertCount(6, $cinque['tacche']);
-
-        $trenta = $this->crono($this->segnalazione('2026-10-01 09:00:00'), '2026-10-31 09:00:00');
-        $this->assertCount(4, $trenta['tacche']);
-        foreach ($trenta['tacche'] as $t) {
-            $this->assertStringStartsWith('lun', $t['testo']);
-        }
-
-        $duecento = $this->crono($this->segnalazione('2026-01-10 09:00:00'), '2026-07-29 09:00:00');
-        $this->assertSame(['feb', 'mar', 'apr', 'mag', 'giu', 'lug'], array_column($duecento['tacche'], 'testo'));
-    }
-
-    public function test_marcatori_vicini_raggruppati_e_note_interne_escluse(): void
+    public function test_marcatori_vicini_raggruppati_e_note_interne_a_parte(): void
     {
         $s = $this->segnalazione('2026-11-10 09:00:00');
         foreach (['2026-11-12 09:00:00' => true, '2026-11-12 09:01:00' => true, '2026-11-13 09:00:00' => false] as $quando => $web) {
@@ -226,9 +209,9 @@ class CronogrammaTest extends TestCase
 
         $c = $this->crono($s, '2026-11-16 09:00:00');
 
-        $this->assertCount(1, $c['marcatori']);
-        $this->assertSame('risposta', $c['marcatori'][0]['tipo']);
+        $this->assertSame(['risposta', 'nota'], array_column($c['marcatori'], 'tipo'));
         $this->assertSame(2, $c['marcatori'][0]['quanti']);
+        $this->assertStringContainsString('nota interna', $c['marcatori'][1]['fumetto']);
     }
 
     public function test_marcatori_vicini_di_tipo_diverso_su_righe_diverse(): void
@@ -442,18 +425,57 @@ class CronogrammaTest extends TestCase
         $this->assertSame('V. Caruso', $tratti['assegnata|Vincenzo Caruso']['scritta']);
         $this->assertSame('A. Colangeli', $tratti['assegnata|Andrea Colangeli']['scritta']);
         // La ditta ha il suo colore; un giorno solo: il tratto si allarga per le iniziali...
-        $this->assertSame('OLS', $tratti['ditta|Orange Led Service']['scritta']);
-        $this->assertGreaterThanOrEqual(4.0, $tratti['ditta|Orange Led Service']['larghezza'] + 0.0001);
+        $this->assertNotNull($tratti['ditta|Orange Led Service']['scritta']);
+        $this->assertSame('Ditta', $tratti['ditta|Orange Led Service']['cosa']);
         $this->assertEqualsWithDelta(100.0, $this->somma($c) + (100 - $c['fine_reale']), 0.0001);
         $this->assertArrayHasKey('ditta', $c['legenda']);
-        // ...e la sua etichetta col nome sotto c'è comunque, anche in seconda riga.
-        $ditta = collect($c['eventi'])->firstWhere('testo', '15/12 a ditta Orange Led Service');
-        $this->assertNotNull($ditta);
-        // Il mese non si ripete nelle tacche: sta nella fascia dei mesi.
-        foreach ($c['tacche'] as $t) {
-            $this->assertStringNotContainsString('/', $t['testo']);
+        // Sotto la barra solo date: chi e cosa stanno nei tratti.
+        foreach ($c['eventi'] as $e) {
+            $this->assertMatchesRegularExpression('#^\d{1,2}$#', $e['testo']);
         }
-        $this->assertSame(['novembre', 'dicembre'], array_column($c['mesi'], 'nome'));
+        $this->assertSame(['Novembre', 'Dicembre'], array_column($c['mesi'], 'nome'));
+    }
+
+    /** #3571: ditta chiude, il comune riapre e riassegna; il nome della ditta non deve restare sui tratti dopo. */
+    public function test_riaperta_dopo_la_ditta_non_resta_della_ditta(): void
+    {
+        $caruso = User::factory()->create(['name' => 'Vincenzo Caruso']);
+        $colangeli = User::factory()->create(['name' => 'Annalisa Colangeli']);
+        $mirko = User::factory()->create(['name' => "Mirko D'Addiego"]);
+        $impresa = Impresa::create(['ragione_sociale' => 'ORANGE LED SERVICE marzoli paolo']);
+        $appalto = Appalto::create(['descrizione' => 'A', 'id_impresa' => $impresa->id_impresa, 'valido' => true]);
+        $ditta = function (Segnalazione $s, string $quando) use ($appalto, $caruso) {
+            StoricoStatoSegnalazione::create([
+                'id_segnalazione' => $s->id_segnalazione, 'id_stato_segnalazione' => 4,
+                'id_utente' => $caruso->id, 'id_utente_collegato' => 0, 'id_appalto' => $appalto->id_appalto,
+            ])->forceFill(['data_registrazione' => $quando])->save();
+        };
+        $s = $this->segnalazione('2026-11-06 16:42:00', ['id_stato_segnalazione' => 2]);
+        $this->storico($s, 3, '2026-11-25 09:14:00', $caruso->id);
+        $ditta($s, '2026-11-30 10:25:00');
+        $this->storico($s, 7, '2026-12-01 07:53:00');                              // la ditta chiude
+        $this->storico($s, 2, '2026-12-02 08:36:00', 0, $mirko->id);                // Riapri: collegato 0
+        $this->storico($s, 3, '2026-12-02 08:37:00', $caruso->id);
+        $this->storico($s, 3, '2026-12-02 09:42:00', $colangeli->id);
+        $ditta($s, '2026-12-15 12:24:00');
+        $this->storico($s, 2, '2026-12-16 09:50:00', $caruso->id);                  // rimandata al comune
+
+        $c = $this->crono($s, '2026-12-17 12:00:00');
+
+        $this->assertSame(
+            [[null, 'nuova'], ['Vincenzo Caruso', 'assegnata'], ['ORANGE LED SERVICE marzoli paolo', 'ditta'], [null, 'completata'],
+                ["Mirko D'Addiego", 'in-carico'], ['Vincenzo Caruso', 'assegnata'], ['Annalisa Colangeli', 'assegnata'],
+                ['ORANGE LED SERVICE marzoli paolo', 'ditta'], ['Vincenzo Caruso', 'in-carico']],
+            array_map(fn ($t) => [$t['chi'], $t['classe']], $c['tratti']),
+        );
+        $this->assertSame('MD', $c['tratti'][4]['scritta']);
+        $this->assertSame('1 giorno', $c['tratti'][3]['scritta']);
+        // Il "2" va dove comincia il 2 dicembre (la riapertura), non sull'ultimo passaggio del giorno.
+        $due = collect($c['eventi'])->firstWhere('testo', '2');
+        $this->assertNotNull($due);
+        $this->assertEqualsWithDelta($c['tratti'][4]['sinistra'], $due['posizione'], 0.0001);
+        // Dicembre comincia dove comincia "Completata" (1/12), non a metà del tratto della ditta.
+        $this->assertEqualsWithDelta($c['tratti'][3]['sinistra'], $c['mesi'][1]['sinistra'], 0.0001);
     }
 
     public function test_segnalante_non_distingue_la_ditta(): void
@@ -463,34 +485,70 @@ class CronogrammaTest extends TestCase
         $c = $this->cronoPer($s, $scuola, '2026-11-13 09:00:00');
 
         $this->assertNotContains('ditta', array_column($c['tratti'], 'classe'));
-        $this->assertSame([null], array_unique(array_column($c['tratti'], 'scritta')));
+        $this->assertStringNotContainsString('Oscar', implode(' ', array_filter(array_column($c['tratti'], 'scritta'))));
     }
 
-    public function test_arco_lungo_senza_fasce_dei_giorni_chiusi(): void
+    public function test_arco_lungo_riassunto_con_fine_settimana(): void
     {
         $c = $this->crono($this->lunga(), '2026-11-16 12:00:00');
 
-        $this->assertSame([], $c['chiusi']);
         $this->assertNotContains('chiuso', array_keys($c['legenda']));
         $this->assertStringContainsString('di fine settimana', $c['riassunto']);
     }
 
-    public function test_scala_reale_anche_con_attesa_lunga(): void
+    public function test_scala_a_pesi_tratti_brevi_leggibili(): void
     {
         $c = $this->crono($this->lunga(), '2026-11-16 12:00:00');
 
-        // 41 giorni su 75: la scala resta uniforme, niente compressione.
-        $this->assertEqualsWithDelta(41 / 75.125 * 100, $c['tratti'][0]['larghezza'], 0.5);
-        $this->assertArrayNotHasKey('compresso', $c['tratti'][0]);
+        // 41, 31 e 3 giorni su 75: l'attesa lunga si accorcia, i 3 giorni restano leggibili.
+        $this->assertLessThan(41 / 75.125 * 100, $c['tratti'][0]['larghezza']);
+        $this->assertGreaterThan(3 / 75.125 * 100 * 3, $c['tratti'][2]['larghezza']);
+        $this->assertGreaterThan($c['tratti'][2]['larghezza'], $c['tratti'][0]['larghezza']);
+        $this->assertEqualsWithDelta($c['ora'], $this->somma($c), 0.0001);
     }
 
-    public function test_passaggi_sulla_barra_con_etichette_degli_ultimi(): void
+    public function test_passaggi_sulla_barra_con_le_date_sotto(): void
     {
         $c = $this->crono($this->lunga(), '2026-11-16 12:00:00');
 
-        $this->assertSame(['2/9 aperta', '13/10 presa in carico', '13/11 assegnata a F. Conte'], array_column($c['eventi'], 'testo'));
+        $this->assertSame('2', $c['eventi'][0]['testo']);
         $this->assertEqualsWithDelta(0.0, $c['eventi'][0]['posizione'], 0.0001);
-        $this->assertContains('passaggio', array_column($c['marcatori'], 'tipo'));
-        $this->assertEqualsWithDelta($c['tratti'][2]['sinistra'], $c['eventi'][2]['posizione'], 0.0001);
+        $posizioni = array_column($c['eventi'], 'posizione');
+        $this->assertContains($c['tratti'][1]['sinistra'], $posizioni);
+        $this->assertContains($c['tratti'][2]['sinistra'], $posizioni);
+        $this->assertNotContains('passaggio', array_column($c['marcatori'], 'tipo'));
+        $this->assertSame(['Settembre', 'Ottobre', 'Novembre'], array_column($c['mesi'], 'nome'));
     }
+
+    public function test_avvisi_partiti_sotto_la_barra_solo_al_gestore(): void
+    {
+        [$scuola, , $s] = $this->scenaScuola();
+        \App\Models\NotificaSegnalazione::create([
+            'id_segnalazione' => $s->id_segnalazione, 'tipo' => 'OperatoreAssegnatoNotification',
+            'canale' => 'mail', 'id_utente' => $scuola->id, 'destinatario' => '',
+        ])->forceFill(['created_at' => '2026-11-12 09:05:00'])->save();
+
+        $gestore = $this->crono($s, '2026-11-13 09:00:00');
+        $avvisi = array_values(array_filter($gestore['marcatori'], fn ($m) => $m['tipo'] === 'avviso'));
+        $this->assertCount(1, $avvisi);
+        $this->assertTrue($avvisi[0]['sotto']);
+        $this->assertStringContainsString('«Assegnata» a Sara Scuola', $avvisi[0]['fumetto']);
+
+        $this->assertNotContains('avviso', array_column($this->cronoPer($s, $scuola, '2026-11-13 09:00:00')['marcatori'], 'tipo'));
+    }
+
+    public function test_messaggio_della_scuola_e_nota_della_ditta_come_punti(): void
+    {
+        [$scuola, , $s] = $this->scenaScuola();
+        $ditta = User::factory()->create(['name' => 'Paolo Ditta', 'auth_source' => 'spid']);
+        $ditta->assignRole('impresa');
+        $this->nota($s, $scuola, '2026-11-11 15:00:00', true);
+        $this->nota($s, $ditta, '2026-11-12 16:00:00', false);
+
+        $c = $this->crono($s, '2026-11-13 09:00:00');
+
+        $this->assertSame(['scuola', 'lavoro'], array_column($c['marcatori'], 'tipo'));
+        $this->assertStringContainsString('Sara Scuola', $c['marcatori'][0]['fumetto']);
+    }
+
 }
