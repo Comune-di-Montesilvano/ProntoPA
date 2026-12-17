@@ -21,8 +21,8 @@ use Illuminate\Support\Collection;
  *
  * Scala reale, non in ore lavorative: i giorni chiusi restano visibili, velati (solo su archi brevi).
  *
- * @phpstan-type Tratto array{stato: ?SegnalazioneStato, nome: string, classe: string, chi: ?string, deciso_da: ?string, da: Carbon, a: Carbon, sinistra: float, larghezza: float, durata: string, lavorativi: int, fumetto: string}
- * @phpstan-type Evento array{posizione: float, testo: string}
+ * @phpstan-type Tratto array{stato: ?SegnalazioneStato, nome: string, classe: string, chi: ?string, deciso_da: ?string, da: Carbon, a: Carbon, sinistra: float, larghezza: float, durata: string, lavorativi: int, fumetto: string, scritta: ?string, iniziali: bool}
+ * @phpstan-type Evento array{posizione: float, testo: string, riga?: int}
  * @phpstan-type Marcatore array{tipo: string, posizione: float, quanti: int, fumetto: string}
  */
 class Cronogramma
@@ -49,10 +49,30 @@ class Cronogramma
 
     private const MAX_TACCHE_ORARIE = 6;
 
+    /**
+     * Tratto di chi lavora più stretto di così (%) si allarga fino a qui, per le iniziali: il resto della
+     * barra si restringe in proporzione (scala a tratti, non più uniforme). Insieme non oltre MAX_ALLARGATI.
+     */
+    private const LARGHEZZA_MINIMA = 4.0;
+
+    private const MAX_ALLARGATI = 40.0;
+
+    /** Spazio di una scritta nel tratto: margini e larghezza di un carattere (11px su ~1000 px). */
+    private const MARGINE_SCRITTA = 2.0;
+
+    private const PERCENTUALE_PER_CARATTERE_SCRITTA = 0.65;
+
+    /** Righe di etichette sotto la barra: le assegnazioni senza nome nel tratto salgono alla seconda. */
+    private const RIGHE_ETICHETTE = 2;
+
+    /** Larghezza stimata di un carattere delle etichette (13px semibold su una barra di ~1000 px). */
+    private const PERCENTUALE_PER_CARATTERE = 0.75;
+
     private const LEGENDA = [
         'nuova' => "Nuova, nessuno l'ha presa",
         'in-carico' => 'In carico',
         'assegnata' => 'Assegnata',
+        'ditta' => 'Assegnata a ditta',
         'preventivo' => 'Preventivo in attesa',
         'sospesa' => 'In pausa',
         'attesa' => 'In attesa di risposta',
@@ -74,6 +94,9 @@ class Cronogramma
     private Carbon $fineReale;
 
     private float $durata;
+
+    /** @var list<array{0: int, 1: int, 2: float, 3: float}> tratti della scala: [da, a] in secondi → [da, a] in % */
+    private array $scala = [];
 
     /** @var array<int, string> */
     private array $nomi = [];
@@ -121,6 +144,9 @@ class Cronogramma
         $this->durata = (float) max(1, $this->a->getTimestamp() - $this->da->getTimestamp());
 
         [$tratti, $pause] = $this->tratti($storico);
+        if ($this->allarga($tratti)) {
+            [$tratti, $pause] = $this->tratti($storico);
+        }
         [$eventi, $passaggi] = $this->eventi($tratti, $chiusura);
         $marcatori = $this->raggruppa(array_merge($pause, $passaggi, $this->marcatori()));
         $presenti = array_unique(array_merge(array_column($tratti, 'classe'), array_column($marcatori, 'tipo')));
@@ -139,6 +165,7 @@ class Cronogramma
             'eventi' => $eventi,
             'chiusi' => $chiusi,
             'tacche' => $this->tacche(),
+            'mesi' => $this->mesi(),
             'ora' => $chiusura === null ? $this->posizione($this->ora) : null,
             'scadenza' => $scadenza && $scadenza->lte($this->a) ? $this->posizione($scadenza) : null,
             'superata_da' => $superata ? $this->posizione($scadenza) : null,
@@ -158,9 +185,60 @@ class Cronogramma
 
     private function posizione(CarbonInterface $t): float
     {
-        $p = ($t->getTimestamp() - $this->da->getTimestamp()) / $this->durata * 100;
+        $ts = $t->getTimestamp();
+        foreach ($this->scala as [$t0, $t1, $p0, $p1]) {
+            if ($ts <= $t1) {
+                $p = $t1 > $t0 ? $p0 + ($ts - $t0) / ($t1 - $t0) * ($p1 - $p0) : $p1;
+
+                return max(0.0, min(100.0, $p));
+            }
+        }
+        $p = ($ts - $this->da->getTimestamp()) / $this->durata * 100;
 
         return max(0.0, min(100.0, $p));
+    }
+
+    /**
+     * Allarga i tratti di chi lavora troppo stretti per le iniziali e restringe gli altri in proporzione.
+     * Vero se la scala è cambiata (i tratti vanno ricalcolati).
+     *
+     * @param  list<Tratto>  $tratti
+     */
+    private function allarga(array $tratti): bool
+    {
+        $pezzi = [];
+        foreach ($tratti as $t) {
+            $pezzi[] = [$t['da']->getTimestamp(), $t['a']->getTimestamp(), $t['larghezza'], $this->conScritta($t)];
+        }
+        if ($this->a->gt($this->fineReale)) {
+            $pezzi[] = [$this->fineReale->getTimestamp(), $this->a->getTimestamp(), 100.0 - $this->posizione($this->fineReale), false];
+        }
+        $stretti = array_filter($pezzi, fn ($p) => $p[3] && $p[2] < self::LARGHEZZA_MINIMA);
+        if ($stretti === [] || $this->da->eq($this->a)) {
+            return false;
+        }
+        $minima = min(self::LARGHEZZA_MINIMA, self::MAX_ALLARGATI / count($stretti));
+        $allargati = count($stretti) * $minima;
+        $resto = array_sum(array_map(fn ($p) => $p[3] && $p[2] < self::LARGHEZZA_MINIMA ? 0.0 : $p[2], $pezzi));
+        if ($resto <= 0) {
+            return false;
+        }
+        $fattore = (100.0 - $allargati) / $resto;
+        $p0 = 0.0;
+        foreach ($pezzi as [$t0, $t1, $larghezza, $scritta]) {
+            $w = $scritta && $larghezza < self::LARGHEZZA_MINIMA ? $minima : $larghezza * $fattore;
+            $this->scala[] = [$t0, $t1, $p0, $p0 + $w];
+            $p0 += $w;
+        }
+
+        return true;
+    }
+
+    /** @param  Tratto  $t */
+    private function conScritta(array $t): bool
+    {
+        return $this->lettura !== 'segnalante' && $t['chi'] !== null
+            && $t['stato'] !== null && $t['stato'] !== SegnalazioneStato::NUOVA;
     }
 
     // ── Tratti ───────────────────────────────────────────────────────────────
@@ -309,7 +387,8 @@ class Cronogramma
         return [
             'stato' => $stato,
             'nome' => $nome,
-            'classe' => self::classe($stato),
+            // Il segnalante non distingue ditta e operai ("Ci stiamo lavorando"): un solo colore.
+            'classe' => $segnalante && $stato === SegnalazioneStato::ASSEGNATA_IMPRESA ? 'assegnata' : self::classe($stato),
             'chi' => $chi,
             'deciso_da' => $decisoDa,
             'da' => $da,
@@ -320,7 +399,36 @@ class Cronogramma
             'durata' => $durata,
             'lavorativi' => $lavorativi,
             'fumetto' => implode(' · ', $righe),
+            ...$this->scritta($stato, $chi, $segnalante, $da, $a),
         ];
+    }
+
+    /**
+     * Chi ha il lavoro, scritto dentro il tratto: il nome ("V. Caruso", la ditta) se ci sta, se no le iniziali
+     * ("VC", "OLS"; il tratto è stato allargato apposta).
+     *
+     * @return array{scritta: ?string, iniziali: bool}
+     */
+    private function scritta(?SegnalazioneStato $stato, ?string $chi, bool $segnalante, Carbon $da, Carbon $a): array
+    {
+        if ($segnalante || $chi === null || $stato === null || $stato === SegnalazioneStato::NUOVA) {
+            return ['scritta' => null, 'iniziali' => false];
+        }
+        $nome = $stato === SegnalazioneStato::ASSEGNATA_IMPRESA ? $chi : self::abbrevia($chi);
+        $spazio = $this->posizione($a) - $this->posizione($da);
+        if ($spazio >= self::MARGINE_SCRITTA + mb_strlen($nome) * self::PERCENTUALE_PER_CARATTERE_SCRITTA) {
+            return ['scritta' => $nome, 'iniziali' => false];
+        }
+
+        return ['scritta' => self::iniziali($chi), 'iniziali' => true];
+    }
+
+    /** "Vincenzo Caruso" → "VC", "ORANGE LED SERVICE marzoli paolo" → "OLS" (al massimo tre). */
+    private static function iniziali(string $nome): string
+    {
+        $parole = preg_split('/[\s.\-]+/u', trim($nome), -1, PREG_SPLIT_NO_EMPTY) ?: [$nome];
+
+        return mb_strtoupper(implode('', array_map(fn ($p) => mb_substr($p, 0, 1), array_slice($parole, 0, 3))));
     }
 
     /** @return list<string> "Chiesto da Anna · ven 13, 10:00: «Quale aula?» · termine ven 27" */
@@ -347,7 +455,8 @@ class Cronogramma
             null => 'non-noto',
             SegnalazioneStato::NUOVA => 'nuova',
             SegnalazioneStato::IN_CARICO => 'in-carico',
-            SegnalazioneStato::ASSEGNATA_OPERATORE, SegnalazioneStato::ASSEGNATA_IMPRESA => 'assegnata',
+            SegnalazioneStato::ASSEGNATA_OPERATORE => 'assegnata',
+            SegnalazioneStato::ASSEGNATA_IMPRESA => 'ditta',
             SegnalazioneStato::PREVENTIVO_IN_ATTESA => 'preventivo',
             SegnalazioneStato::SOSPESA => 'sospesa',
             SegnalazioneStato::ATTESA_RISPOSTA => 'attesa',
@@ -389,28 +498,84 @@ class Cronogramma
                 continue;
             }
             $testo = $this->data($t['da']).' '.$this->fraseEvento($t);
-            $tutti[] = ['posizione' => $t['sinistra'], 'testo' => $testo];
+            // Assegnazione con solo le iniziali nel tratto: l'etichetta sotto col nome deve esserci.
+            $obbligata = in_array($t['stato'], [SegnalazioneStato::ASSEGNATA_OPERATORE, SegnalazioneStato::ASSEGNATA_IMPRESA], true)
+                && $t['iniziali'];
+            $tutti[] = ['posizione' => $t['sinistra'], 'testo' => $testo, 'obbligata' => $obbligata];
             $marcatori[] = [
                 'tipo' => 'passaggio', 'posizione' => $t['sinistra'], 'quanti' => 1,
                 'fumetto' => implode(' · ', array_slice(preg_split('/ · /', $t['fumetto']) ?: [], 0, 2)),
             ];
         }
 
-        // Dagli ultimi indietro (la chiusura per prima), solo se non si sovrappongono (né tra loro né con l'apertura).
-        $etichette = $this->lontaneDallApertura($fine);
-        foreach (array_reverse($tutti) as $e) {
-            if (count($etichette) >= self::ETICHETTE_EVENTI) {
-                break;
-            }
-            $vicina = ($etichette !== [] && end($etichette)['posizione'] - $e['posizione'] < self::DISTANZA_ETICHETTE)
-                || $e['posizione'] < self::DISTANZA_ETICHETTE;
-            if (! $vicina) {
-                $etichette[] = $e;
+        $apertura = ['posizione' => 0.0, 'testo' => $this->data($tratti[0]['da']).' aperta', 'riga' => 0];
+        $messe = [$apertura];
+        // Prima la chiusura e le assegnazioni senza nome nel tratto (anche in seconda riga), poi gli altri
+        // passaggi dagli ultimi indietro, solo in prima riga e fino a ETICHETTE_EVENTI.
+        $obbligate = [...$fine, ...array_reverse(array_filter($tutti, fn ($e) => $e['obbligata']))];
+        $altre = array_reverse(array_filter($tutti, fn ($e) => ! $e['obbligata']));
+        foreach ($obbligate as $e) {
+            $riga = $this->rigaLibera($messe, $e, self::RIGHE_ETICHETTE);
+            if ($riga !== null) {
+                $messe[] = ['posizione' => $e['posizione'], 'testo' => $e['testo'], 'riga' => $riga];
             }
         }
-        $apertura = ['posizione' => 0.0, 'testo' => $this->data($tratti[0]['da']).' aperta'];
+        foreach ($altre as $e) {
+            if (count($messe) > self::ETICHETTE_EVENTI) {
+                break;
+            }
+            if ($this->rigaLibera($messe, $e, 1) === 0) {
+                $messe[] = ['posizione' => $e['posizione'], 'testo' => $e['testo'], 'riga' => 0];
+            }
+        }
+        usort($messe, fn ($x, $y) => $x['posizione'] <=> $y['posizione']);
 
-        return [[$apertura, ...array_reverse($etichette)], $marcatori];
+        return [$messe, $marcatori];
+    }
+
+    /**
+     * Prima riga in cui un'etichetta a questa posizione non si sovrappone a quelle già messe.
+     *
+     * @param  list<Evento>  $messe
+     * @param  array{posizione: float, testo: string}  $etichetta
+     */
+    private function rigaLibera(array $messe, array $etichetta, int $righe): ?int
+    {
+        [$da, $a] = self::ingombro($etichetta);
+        for ($r = 0; $r < $righe; $r++) {
+            $libera = true;
+            foreach ($messe as $m) {
+                [$mDa, $mA] = self::ingombro($m);
+                if (($m['riga'] ?? 0) === $r && $da < $mA + 1 && $mDa < $a + 1) {
+                    $libera = false;
+                    break;
+                }
+            }
+            if ($libera) {
+                return $r;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Spazio (in % della barra) che un'etichetta occupa, ancorata come nella vista: a sinistra sotto il 10%,
+     * a destra oltre l'80%, altrimenti centrata. Larghezza stimata dal testo su una barra di ~1000 px.
+     *
+     * @param  array{posizione: float, testo: string}  $e
+     * @return array{0: float, 1: float}
+     */
+    private static function ingombro(array $e): array
+    {
+        $w = mb_strlen($e['testo']) * self::PERCENTUALE_PER_CARATTERE;
+        $p = $e['posizione'];
+
+        return match (true) {
+            $p < 10 => [$p, $p + $w],
+            $p > 80 => [$p - $w, $p],
+            default => [$p - $w / 2, $p + $w / 2],
+        };
     }
 
     /**
@@ -676,7 +841,7 @@ class Cronogramma
         for (; $g->lte($this->a); $g = $settimanali ? $g->copy()->addWeek() : $g->copy()->addMonth()) {
             $tacche[] = [
                 'posizione' => $this->posizione($g),
-                'testo' => $g->copy()->locale('it')->isoFormat($settimanali ? 'ddd D/M' : 'MMM'),
+                'testo' => $g->copy()->locale('it')->isoFormat($settimanali ? 'ddd D' : 'MMM'),
             ];
         }
 
@@ -713,6 +878,35 @@ class Cronogramma
         }
 
         return $tacche;
+    }
+
+    /**
+     * Fascia dei mesi sotto le tacche ("novembre | dicembre"): le tacche dicono solo il giorno.
+     * Non serve sugli archi orari (un giorno o due) né su quelli lunghi, dove le tacche sono già i mesi.
+     *
+     * @return list<array{sinistra: float, larghezza: float, nome: ?string}>
+     */
+    private function mesi(): array
+    {
+        $giorni = $this->da->copy()->startOfDay()->diffInDays($this->a->copy()->startOfDay());
+        if ($this->durata <= self::SECONDI_TACCHE_ORARIE || $giorni > 90) {
+            return [];
+        }
+        $mesi = [];
+        for ($m = $this->da->copy()->startOfMonth(); $m->lte($this->a); $m = $m->copy()->addMonthNoOverflow()) {
+            $inizio = $m->lt($this->da) ? $this->da : $m;
+            $fine = $m->copy()->addMonthNoOverflow();
+            $fine = $fine->gt($this->a) ? $this->a : $fine;
+            $sinistra = $this->posizione($inizio);
+            $larghezza = $this->posizione($fine) - $sinistra;
+            $mesi[] = [
+                'sinistra' => $sinistra,
+                'larghezza' => $larghezza,
+                'nome' => $larghezza >= self::LARGHEZZA_ETICHETTA ? $m->copy()->locale('it')->monthName : null,
+            ];
+        }
+
+        return $mesi;
     }
 
     // ── Riassunto ────────────────────────────────────────────────────────────

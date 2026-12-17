@@ -338,6 +338,9 @@
 .pa-crono-nuova, .pa-crono-c-nuova { background: repeating-linear-gradient(135deg, var(--slate-300) 0 4px, var(--slate-200) 4px 8px); }
 .pa-crono-in-carico, .pa-crono-c-in-carico { background: var(--ente-primary); }
 .pa-crono-assegnata, .pa-crono-c-assegnata { background: var(--violet); }
+.pa-crono-ditta, .pa-crono-c-ditta { background: #0d9488; }
+.pa-crono-scritta { position: absolute; inset: 0; padding: 0 6px 0 12px; font-size: 11px; font-weight: 600; line-height: 20px; color: #fff;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .pa-crono-preventivo, .pa-crono-c-preventivo { background: var(--amber); }
 .pa-crono-sospesa, .pa-crono-c-sospesa, .pa-crono-attesa, .pa-crono-c-attesa { background: repeating-linear-gradient(135deg, var(--amber) 0 4px, var(--amber-100) 4px 8px); }
 .pa-crono-attesa, .pa-crono-c-attesa { background: repeating-linear-gradient(135deg, var(--amber-600) 0 3px, var(--amber-100) 3px 6px); }
@@ -381,6 +384,11 @@
 .pa-crono-tacche span { position: absolute; transform: translateX(-50%); font-size: 13px; color: var(--slate-500); white-space: nowrap; }
 .pa-crono-tacche span.pa-crono-tacca-sinistra { transform: none; }
 .pa-crono-tacche span.pa-crono-tacca-destra { transform: translateX(-100%); }
+.pa-crono-mesi { position: relative; height: 18px; margin-top: 4px; }
+.pa-crono-mesi span { position: absolute; top: 0; bottom: 0; padding-left: 6px; border-left: 1px solid var(--slate-300);
+  font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--slate-500); line-height: 18px;
+  white-space: nowrap; overflow: hidden; background: rgb(241 243 247 / .55); }
+.pa-crono-mesi span:first-child { border-left: 0; }
 .pa-crono-legenda { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--slate-600); }
 .pa-crono-legenda li { display: inline-flex; align-items: center; gap: 6px; }
 .pa-crono-campione { display: inline-block; width: 14px; height: 10px; border-radius: 3px; }

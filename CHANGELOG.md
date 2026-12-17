@@ -4,6 +4,16 @@ Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.0.0/).
 Per il dettaglio funzionalità per release vedi [TODO.md](TODO.md) (roadmap
 completata) e [PIANO-SVILUPPO.md](PIANO-SVILUPPO.md) (piano/motivazioni).
 
+## [1.0.29] - 2026-12-17
+
+### Modificato
+- «Com'è andata finora»: chi ha il lavoro è scritto sulla barra, dentro il suo tratto («V. Caruso», il nome
+  della ditta). Un tratto troppo stretto si allarga quanto basta per le iniziali («OLS») e il resto della barra
+  si restringe; il nome intero resta nel fumetto e, per operai e ditte, nell'etichetta sotto.
+- L'assegnazione a una ditta ha un colore suo (verde acqua), distinto da quella agli operai.
+- Il mese non si ripete più su ogni tacca: sotto la barra c'è una fascia con i mesi («novembre | dicembre»).
+- Le etichette sotto la barra non si sovrappongono più: si tiene conto della lunghezza del testo.
+
 ## [1.0.28] - 2026-12-17
 
 ### Corretto
