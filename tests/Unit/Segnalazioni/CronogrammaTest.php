@@ -164,6 +164,31 @@ class CronogrammaTest extends TestCase
         $this->assertStringStartsWith('Chiusa in 3 giorni', $c['riassunto']);
     }
 
+    public function test_chiusa_in_pochi_minuti_scala_in_ore_e_non_fino_alla_scadenza(): void
+    {
+        $s = $this->segnalazione('2026-12-17 13:17:00', [
+            'id_stato_segnalazione' => 7, 'data_chiusura' => '2026-12-17 13:23:00', 'data_scadenza_sla' => '2026-12-22 14:00:00',
+        ]);
+        $this->storico($s, 2, '2026-12-17 13:22:00', $this->gestore->id);
+        $this->storico($s, 7, '2026-12-17 13:23:00');
+
+        $c = $this->crono($s, '2026-12-17 15:00:00');
+
+        // La scadenza mai raggiunta non allunga la barra: finisce alla chiusura.
+        $this->assertSame('2026-12-17 13:23', $c['a']->format('Y-m-d H:i'));
+        $this->assertNull($c['scadenza']);
+        $this->assertEqualsWithDelta(5 / 6 * 100, $c['tratti'][0]['larghezza'], 0.01);
+        // Tacche in orari, non in giorni.
+        $this->assertNotEmpty($c['tacche']);
+        foreach ($c['tacche'] as $t) {
+            $this->assertMatchesRegularExpression('/^\d{2}:\d{2}$/', $t['testo']);
+        }
+        // La chiusura ha la sua etichetta in fondo; nello stesso giorno le etichette dicono l'ora.
+        $this->assertSame('13:23 completata', end($c['eventi'])['testo']);
+        $this->assertEqualsWithDelta(100.0, end($c['eventi'])['posizione'], 0.0001);
+        $this->assertSame('13:17 aperta', $c['eventi'][0]['testo']);
+    }
+
     public function test_legacy_senza_storico_un_tratto_non_noto(): void
     {
         $s = $this->segnalazione('2026-11-10 09:00:00', ['id_stato_segnalazione' => 7, 'data_chiusura' => '2026-11-13 10:00:00']);

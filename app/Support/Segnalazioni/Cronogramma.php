@@ -44,6 +44,11 @@ class Cronogramma
 
     private const DISTANZA_ETICHETTE = 15.0;
 
+    /** Fino a quest'arco (2 giorni) le tacche sono orari, non giorni. */
+    private const SECONDI_TACCHE_ORARIE = 172800;
+
+    private const MAX_TACCHE_ORARIE = 6;
+
     private const LEGENDA = [
         'nuova' => "Nuova, nessuno l'ha presa",
         'in-carico' => 'In carico',
@@ -110,11 +115,13 @@ class Cronogramma
             $this->fineReale = $this->da->copy();
         }
         $scadenza = $this->s->data_scadenza_sla ? Carbon::parse($this->s->data_scadenza_sla) : null;
-        $this->a = $scadenza && $scadenza->gt($this->fineReale) ? $scadenza->copy() : $this->fineReale->copy();
+        // Aperta: la barra arriva alla scadenza, per vedere quanto manca. Chiusa: finisce alla chiusura,
+        // una scadenza mai raggiunta schiaccerebbe tutta la storia in un punto (chiusa in 6 minuti, scala di 5 giorni).
+        $this->a = $chiusura === null && $scadenza && $scadenza->gt($this->fineReale) ? $scadenza->copy() : $this->fineReale->copy();
         $this->durata = (float) max(1, $this->a->getTimestamp() - $this->da->getTimestamp());
 
         [$tratti, $pause] = $this->tratti($storico);
-        [$eventi, $passaggi] = $this->eventi($tratti);
+        [$eventi, $passaggi] = $this->eventi($tratti, $chiusura);
         $marcatori = $this->raggruppa(array_merge($pause, $passaggi, $this->marcatori()));
         $presenti = array_unique(array_merge(array_column($tratti, 'classe'), array_column($marcatori, 'tipo')));
         $chiusi = $this->chiusi();
@@ -133,7 +140,7 @@ class Cronogramma
             'chiusi' => $chiusi,
             'tacche' => $this->tacche(),
             'ora' => $chiusura === null ? $this->posizione($this->ora) : null,
-            'scadenza' => $scadenza ? $this->posizione($scadenza) : null,
+            'scadenza' => $scadenza && $scadenza->lte($this->a) ? $this->posizione($scadenza) : null,
             'superata_da' => $superata ? $this->posizione($scadenza) : null,
             'fine_reale' => $this->posizione($this->fineReale),
             'riassunto' => $this->riassunto($tratti, $chiusura),
@@ -358,19 +365,30 @@ class Cronogramma
      * @param  list<Tratto>  $tratti
      * @return array{0: list<Evento>, 1: list<Marcatore>}
      */
-    private function eventi(array $tratti): array
+    private function eventi(array $tratti, ?Carbon $chiusura): array
     {
+        // La chiusura non è un tratto (durata zero): etichetta e pallino in fondo alla barra.
+        $fine = [];
+        $marcatori = [];
+        if ($chiusura !== null) {
+            $stato = $this->s->statoEnum();
+            $nome = $this->lettura === 'segnalante' ? $this->titoloSemplice($stato) : $stato->etichetta();
+            $fine[] = ['posizione' => $this->posizione($chiusura), 'testo' => $this->data($chiusura).' '.mb_strtolower($nome)];
+            $marcatori[] = ['tipo' => 'passaggio', 'posizione' => $this->posizione($chiusura), 'quanti' => 1, 'fumetto' => $nome.' · '.$this->momento($chiusura)];
+        }
+
         // Chi lavora non vede chi altro ha avuto il lavoro (come in Attivita): solo da quando è suo.
         if ($this->lettura === 'lavoro') {
-            return [[['posizione' => 0.0, 'testo' => $this->da->format('j/n').' a te']], []];
+            $apertura = ['posizione' => 0.0, 'testo' => $this->data($this->da).' a te'];
+
+            return [[$apertura, ...$this->lontaneDallApertura($fine)], $marcatori];
         }
         $tutti = [];
-        $marcatori = [];
         foreach (array_slice($tratti, 1) as $t) {
             if ($t['stato'] === null) {
                 continue;
             }
-            $testo = $t['da']->format('j/n').' '.$this->fraseEvento($t);
+            $testo = $this->data($t['da']).' '.$this->fraseEvento($t);
             $tutti[] = ['posizione' => $t['sinistra'], 'testo' => $testo];
             $marcatori[] = [
                 'tipo' => 'passaggio', 'posizione' => $t['sinistra'], 'quanti' => 1,
@@ -378,8 +396,8 @@ class Cronogramma
             ];
         }
 
-        // Dagli ultimi indietro, solo se non si sovrappongono (né tra loro né con l'apertura).
-        $etichette = [];
+        // Dagli ultimi indietro (la chiusura per prima), solo se non si sovrappongono (né tra loro né con l'apertura).
+        $etichette = $this->lontaneDallApertura($fine);
         foreach (array_reverse($tutti) as $e) {
             if (count($etichette) >= self::ETICHETTE_EVENTI) {
                 break;
@@ -390,9 +408,24 @@ class Cronogramma
                 $etichette[] = $e;
             }
         }
-        $apertura = ['posizione' => 0.0, 'testo' => $tratti[0]['da']->format('j/n').' '.($this->lettura === 'lavoro' ? 'a te' : 'aperta')];
+        $apertura = ['posizione' => 0.0, 'testo' => $this->data($tratti[0]['da']).' aperta'];
 
         return [[$apertura, ...array_reverse($etichette)], $marcatori];
+    }
+
+    /**
+     * @param  list<Evento>  $eventi
+     * @return list<Evento>
+     */
+    private function lontaneDallApertura(array $eventi): array
+    {
+        return array_values(array_filter($eventi, fn ($e) => $e['posizione'] >= self::DISTANZA_ETICHETTE));
+    }
+
+    /** Data delle etichette: "17/12"; se tutta la barra sta in un giorno, l'ora ("13:22"). */
+    private function data(CarbonInterface $t): string
+    {
+        return $this->da->isSameDay($this->a) ? $t->format('H:i') : $t->format('j/n');
     }
 
     /** @param  Tratto  $t */
@@ -625,6 +658,9 @@ class Cronogramma
         $giorni = $da->copy()->startOfDay()->diffInDays($this->a->copy()->startOfDay());
         $tacche = [];
 
+        if ($this->durata <= self::SECONDI_TACCHE_ORARIE) {
+            return $this->taccheOrarie();
+        }
         if ($giorni <= 14) {
             for ($g = $da->copy()->startOfDay(); $g->lte($this->a); $g = $g->copy()->addDay()) {
                 $tacche[] = ['posizione' => $this->posizione($g), 'testo' => $g->copy()->locale('it')->isoFormat('ddd D')];
@@ -641,6 +677,38 @@ class Cronogramma
             $tacche[] = [
                 'posizione' => $this->posizione($g),
                 'testo' => $g->copy()->locale('it')->isoFormat($settimanali ? 'ddd D/M' : 'MMM'),
+            ];
+        }
+
+        return $tacche;
+    }
+
+    /**
+     * Archi brevi (chiusa in pochi minuti o ore): tacche a orari tondi, al massimo MAX_TACCHE_ORARIE.
+     * A mezzanotte il nome del giorno.
+     *
+     * @return list<array{posizione: float, testo: string}>
+     */
+    private function taccheOrarie(): array
+    {
+        $minuti = $this->durata / 60;
+        $passo = 720;
+        foreach ([1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 720] as $p) {
+            if ($minuti / $p <= self::MAX_TACCHE_ORARIE) {
+                $passo = $p;
+                break;
+            }
+        }
+        $secondi = $passo * 60;
+        $tacche = [];
+        // Primo orario tondo (multiplo del passo dalla mezzanotte) dall'apertura in poi.
+        $mezzanotte = $this->da->copy()->startOfDay();
+        $dopo = $this->da->getTimestamp() - $mezzanotte->getTimestamp();
+        $t = $mezzanotte->copy()->addSeconds((int) (ceil($dopo / $secondi) * $secondi));
+        for (; $t->lte($this->a); $t = $t->copy()->addSeconds($secondi)) {
+            $tacche[] = [
+                'posizione' => $this->posizione($t),
+                'testo' => $t->format('H:i') === '00:00' ? $t->copy()->locale('it')->isoFormat('ddd D') : $t->format('H:i'),
             ];
         }
 
