@@ -4,6 +4,14 @@ Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.0.0/).
 Per il dettaglio funzionalità per release vedi [TODO.md](TODO.md) (roadmap
 completata) e [PIANO-SVILUPPO.md](PIANO-SVILUPPO.md) (piano/motivazioni).
 
+## [1.0.28] - 2026-12-17
+
+### Corretto
+- «Com'è andata finora» per le segnalazioni chiuse in fretta: la barra finisce alla chiusura invece di
+  arrivare alla scadenza mai raggiunta (una chiusa in 6 minuti finiva schiacciata in un punto su 5 giorni),
+  sotto la barra ci sono gli orari invece dei giorni quando tutto sta entro due giorni, e la chiusura ha la sua
+  etichetta in fondo («13:23 completata»).
+
 ## [1.0.27] - 2026-12-17
 
 ### Modificato

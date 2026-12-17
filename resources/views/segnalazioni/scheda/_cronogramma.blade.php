@@ -71,7 +71,8 @@
 
             <div class="pa-crono-tacche" aria-hidden="true">
                 @foreach($c['tacche'] as $tacca)
-                    <span style="left: {{ $pct($tacca['posizione']) }}">{{ $tacca['testo'] }}</span>
+                    <span class="{{ $tacca['posizione'] < 3 ? 'pa-crono-tacca-sinistra' : ($tacca['posizione'] > 97 ? 'pa-crono-tacca-destra' : '') }}"
+                          style="left: {{ $pct($tacca['posizione']) }}">{{ $tacca['testo'] }}</span>
                 @endforeach
             </div>
         </div>

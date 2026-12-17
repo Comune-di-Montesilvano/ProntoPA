@@ -379,7 +379,8 @@
 .pa-crono-fumetto.pa-crono-fumetto-sinistra { left: 0; transform: none; }
 .pa-crono-tacche { position: relative; height: 20px; margin-top: 6px; }
 .pa-crono-tacche span { position: absolute; transform: translateX(-50%); font-size: 13px; color: var(--slate-500); white-space: nowrap; }
-.pa-crono-tacche span:first-child { transform: none; }
+.pa-crono-tacche span.pa-crono-tacca-sinistra { transform: none; }
+.pa-crono-tacche span.pa-crono-tacca-destra { transform: translateX(-100%); }
 .pa-crono-legenda { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--slate-600); }
 .pa-crono-legenda li { display: inline-flex; align-items: center; gap: 6px; }
 .pa-crono-campione { display: inline-block; width: 14px; height: 10px; border-radius: 3px; }
