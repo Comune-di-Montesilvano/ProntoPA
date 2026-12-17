@@ -421,6 +421,51 @@ class CronogrammaTest extends TestCase
         return $s;
     }
 
+    public function test_chi_lavora_scritto_nel_tratto_ditta_a_parte_e_mesi_in_fascia(): void
+    {
+        $caruso = User::factory()->create(['name' => 'Vincenzo Caruso']);
+        $colangeli = User::factory()->create(['name' => 'Andrea Colangeli']);
+        $impresa = Impresa::create(['ragione_sociale' => 'Orange Led Service']);
+        $appalto = Appalto::create(['descrizione' => 'A', 'id_impresa' => $impresa->id_impresa, 'valido' => true]);
+        $s = $this->segnalazione('2026-11-06 09:00:00', ['id_stato_segnalazione' => 2]);
+        $this->storico($s, 3, '2026-11-10 09:00:00', $caruso->id);
+        $this->storico($s, 3, '2026-12-02 09:00:00', $colangeli->id);
+        StoricoStatoSegnalazione::create([
+            'id_segnalazione' => $s->id_segnalazione, 'id_stato_segnalazione' => 4,
+            'id_utente' => $this->gestore->id, 'id_utente_collegato' => 0, 'id_appalto' => $appalto->id_appalto,
+        ])->forceFill(['data_registrazione' => '2026-12-15 12:24:00'])->save();
+        $this->storico($s, 2, '2026-12-16 09:00:00', $this->gestore->id);
+
+        $c = $this->crono($s, '2026-12-17 12:00:00');
+
+        $tratti = collect($c['tratti'])->keyBy(fn ($t) => $t['classe'].'|'.$t['chi']);
+        $this->assertSame('V. Caruso', $tratti['assegnata|Vincenzo Caruso']['scritta']);
+        $this->assertSame('A. Colangeli', $tratti['assegnata|Andrea Colangeli']['scritta']);
+        // La ditta ha il suo colore; un giorno solo: il tratto si allarga per le iniziali...
+        $this->assertSame('OLS', $tratti['ditta|Orange Led Service']['scritta']);
+        $this->assertGreaterThanOrEqual(4.0, $tratti['ditta|Orange Led Service']['larghezza'] + 0.0001);
+        $this->assertEqualsWithDelta(100.0, $this->somma($c) + (100 - $c['fine_reale']), 0.0001);
+        $this->assertArrayHasKey('ditta', $c['legenda']);
+        // ...e la sua etichetta col nome sotto c'è comunque, anche in seconda riga.
+        $ditta = collect($c['eventi'])->firstWhere('testo', '15/12 a ditta Orange Led Service');
+        $this->assertNotNull($ditta);
+        // Il mese non si ripete nelle tacche: sta nella fascia dei mesi.
+        foreach ($c['tacche'] as $t) {
+            $this->assertStringNotContainsString('/', $t['testo']);
+        }
+        $this->assertSame(['novembre', 'dicembre'], array_column($c['mesi'], 'nome'));
+    }
+
+    public function test_segnalante_non_distingue_la_ditta(): void
+    {
+        [$scuola, , $s] = $this->scenaScuola();
+
+        $c = $this->cronoPer($s, $scuola, '2026-11-13 09:00:00');
+
+        $this->assertNotContains('ditta', array_column($c['tratti'], 'classe'));
+        $this->assertSame([null], array_unique(array_column($c['tratti'], 'scritta')));
+    }
+
     public function test_arco_lungo_senza_fasce_dei_giorni_chiusi(): void
     {
         $c = $this->crono($this->lunga(), '2026-11-16 12:00:00');

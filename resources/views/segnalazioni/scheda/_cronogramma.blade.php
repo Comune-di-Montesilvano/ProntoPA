@@ -28,6 +28,7 @@
                     <div class="pa-crono-tratto pa-crono-{{ $tratto['classe'] }}" tabindex="0"
                          style="left: {{ $pct($tratto['sinistra']) }}; width: {{ $pct($tratto['larghezza']) }}"
                          aria-label="{{ $etichettaAria($tratto['fumetto']) }}">
+                        @if($tratto['scritta'])<span class="pa-crono-scritta" aria-hidden="true">{{ $tratto['scritta'] }}</span>@endif
                         <span class="pa-crono-fumetto {{ $lato($tratto['sinistra'] + $tratto['larghezza'] / 2) }}" aria-hidden="true">
                             @foreach($righe($tratto['fumetto']) as $i => $riga)
                                 <span class="{{ $i === 0 ? 'font-semibold text-[var(--ink)]' : '' }}">{{ $riga }}</span>
@@ -61,10 +62,11 @@
             </div>
 
             @if($c['eventi'] ?? [])
-                <div class="pa-crono-eventi" aria-hidden="true">
+                @php $righeEventi = 1 + max(array_map(fn ($e) => $e['riga'] ?? 0, $c['eventi'])); @endphp
+                <div class="pa-crono-eventi" style="height: {{ $righeEventi * 20 }}px" aria-hidden="true">
                     @foreach($c['eventi'] as $evento)
                         <span class="{{ $evento['posizione'] > 80 ? 'pa-crono-evento-destra' : ($evento['posizione'] < 10 ? 'pa-crono-evento-sinistra' : '') }}"
-                              style="left: {{ $pct($evento['posizione']) }}">{{ $evento['testo'] }}</span>
+                              style="left: {{ $pct($evento['posizione']) }}; top: {{ ($evento['riga'] ?? 0) * 20 }}px">{{ $evento['testo'] }}</span>
                     @endforeach
                 </div>
             @endif
@@ -75,6 +77,14 @@
                           style="left: {{ $pct($tacca['posizione']) }}">{{ $tacca['testo'] }}</span>
                 @endforeach
             </div>
+
+            @if($c['mesi'] ?? [])
+                <div class="pa-crono-mesi" aria-hidden="true">
+                    @foreach($c['mesi'] as $mese)
+                        <span style="left: {{ $pct($mese['sinistra']) }}; width: {{ $pct($mese['larghezza']) }}">{{ $mese['nome'] }}</span>
+                    @endforeach
+                </div>
+            @endif
         </div>
 
         @if($c['legenda'])
