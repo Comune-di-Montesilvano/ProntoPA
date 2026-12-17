@@ -61,7 +61,7 @@ class NotificaSegnalazione extends Model
     /**
      * Avvisi raggruppati per chi li ha ricevuti: chi ha segnalato, gestori, ditta, operai.
      *
-     * @return list<array{a: string, quante: int, ultima: \Illuminate\Support\Carbon, solo_email: bool}>
+     * @return list<array{a: string, quante: int, ultima: \Carbon\CarbonInterface|null, solo_email: bool}>
      */
     public static function riepilogoPer(Segnalazione $segnalazione): array
     {
