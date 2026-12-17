@@ -109,6 +109,29 @@ class IntegrazioniTest extends TestCase
         $this->assertStringContainsString('prontopa_bot', $esito['messaggio']);
     }
 
+    public function test_verifica_automatica_prova_solo_le_accese_e_vale_tre_ore(): void
+    {
+        Impostazione::set('telegram_bot_token', 'abc');
+        Http::fake([
+            'api.telegram.org/*/getMe' => Http::response(['ok' => true, 'result' => ['username' => 'prontopa_bot']]),
+            'api.telegram.org/*/getWebhookInfo' => Http::response(['ok' => true, 'result' => ['url' => 'https://prontopa.ente.it/api/telegram/webhook']]),
+        ]);
+
+        $this->artisan('integrazioni:verifica')->assertSuccessful();
+
+        $this->assertTrue(Cache::get('integrazioni:prova:telegram')['ok']);
+        $this->assertNull(Cache::get('integrazioni:prova:ai'), 'AI spenta: non si prova');
+        $this->assertNull(Cache::get('integrazioni:prova:antivirus'));
+
+        $this->travel(2)->hours();
+        $this->assertNotNull(Cache::get('integrazioni:prova:telegram'), 'un giro orario saltato non la fa tornare grigia');
+
+        $riquadro = collect(app(\App\Services\Admin\StatoSistema::class)->riquadri())->firstWhere('chiave', 'telegram');
+        $this->assertNotNull($riquadro);
+        $this->assertSame(\App\Services\Admin\Riquadro::OK, $riquadro->stato);
+        $this->assertStringContainsString('verificato alle', $riquadro->messaggio);
+    }
+
     public function test_prova_antivirus_irraggiungibile_non_lancia(): void
     {
         config(['services.clamav.host' => '127.0.0.1', 'services.clamav.port' => 1]);

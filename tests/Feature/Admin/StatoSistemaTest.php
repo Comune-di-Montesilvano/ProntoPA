@@ -179,7 +179,7 @@ class StatoSistemaTest extends TestCase
 
         $r = $this->riquadro('ai');
         $this->assertSame(Riquadro::NON_VERIFICABILE, $r->stato);
-        $this->assertStringContainsString('Verifica dalla pagina Integrazioni', $r->messaggio);
+        $this->assertStringContainsString('verifica automatica gira ogni ora', $r->messaggio);
     }
 
     public function test_esito_della_prova_in_cache_decide_il_colore(): void
@@ -206,7 +206,7 @@ class StatoSistemaTest extends TestCase
         $this->actingAs($admin)->get(route('admin.dashboard'))
             ->assertOk()
             ->assertSee('Stato del sistema')
-            ->assertSee('Verifica dalla pagina Integrazioni');
+            ->assertSee('Non ancora verificata');
 
         Http::assertNothingSent();
     }

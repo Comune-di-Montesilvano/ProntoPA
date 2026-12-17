@@ -4,12 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Impostazione;
-use App\Services\ClamAvService;
+use App\Services\Admin\ProveIntegrazioni;
 use App\Services\Directory\Directory;
 use App\Services\Impostazioni\SalvaImpostazioni;
-use App\Services\Oidc\OidcClient;
 use App\Services\Oidc\OidcConfig;
-use App\Services\OllamaService;
 use App\Services\TelegramBotService;
 use App\Support\FotoBotTelegram;
 use App\Support\Impostazioni\Sezioni;
@@ -33,7 +31,7 @@ class IntegrazioniController extends Controller
     ];
 
     /** Sezioni con il tasto "Prova". */
-    public const CON_PROVA = ['spid', 'telegram', 'ai', 'antivirus'];
+    public const CON_PROVA = ProveIntegrazioni::SLUG;
 
     public function index(OidcConfig $oidc, Directory $directory): View
     {
@@ -55,7 +53,7 @@ class IntegrazioniController extends Controller
 
         $esiti = [];
         foreach (self::CON_PROVA as $slug) {
-            $esiti[$slug] = Cache::get("integrazioni:prova:$slug");
+            $esiti[$slug] = Cache::get(app(ProveIntegrazioni::class)->chiave($slug));
         }
 
         return view('admin.integrazioni', [
@@ -75,7 +73,7 @@ class IntegrazioniController extends Controller
         $salva->salva(self::SEZIONI[$sezione], $request->input('impostazioni', []), (array) $request->input('impostazioni_rimuovi', []));
 
         // Un esito di prova fallito non deve sopravvivere alla correzione.
-        Cache::forget("integrazioni:prova:$sezione");
+        Cache::forget(app(ProveIntegrazioni::class)->chiave($sezione));
 
         if ($sezione === 'telegram') {
             return $this->collegaTelegram();
@@ -122,7 +120,7 @@ class IntegrazioniController extends Controller
         $fatti = array_keys(array_filter($esiti));
         $mancati = array_keys(array_filter($esiti, fn ($ok) => ! $ok));
 
-        [$ok, $messaggio] = $this->provaTelegram();
+        [$ok, $messaggio] = app(ProveIntegrazioni::class)->prova('telegram');
         if ($ok) {
             $messaggio = 'Salvato e collegato. '.$messaggio
                 .($fatti !== [] ? ' Impostati: '.implode(', ', $fatti).'.' : '')
@@ -134,80 +132,16 @@ class IntegrazioniController extends Controller
 
     private function esito(string $sezione, bool $ok, string $messaggio): RedirectResponse
     {
-        Cache::put("integrazioni:prova:$sezione", [
-            'ok' => $ok,
-            'messaggio' => $messaggio,
-            'quando' => now()->toIso8601String(),
-        ], now()->addMinutes(30));
+        app(ProveIntegrazioni::class)->registra($sezione, $ok, $messaggio);
 
         return back()->with($ok ? 'success' : 'error', $messaggio);
     }
 
     public function prova(string $sezione): RedirectResponse
     {
-        [$ok, $messaggio] = match ($sezione) {
-            'spid' => $this->provaSpid(),
-            'telegram' => $this->provaTelegram(),
-            'ai' => $this->provaAi(),
-            'antivirus' => $this->provaAntivirus(),
-            default => abort(404),
-        };
+        abort_unless(in_array($sezione, ProveIntegrazioni::SLUG, true), 404);
+        [$ok, $messaggio] = app(ProveIntegrazioni::class)->prova($sezione);
 
         return $this->esito($sezione, $ok, $messaggio);
-    }
-
-    /** @return array{0: bool, 1: string} */
-    private function provaSpid(): array
-    {
-        $motivo = app(OidcClient::class)->verificaDiscovery();
-
-        return $motivo === null
-            ? [true, 'SPID raggiungibile: il servizio di accesso risponde correttamente.']
-            : [false, $motivo];
-    }
-
-    /** @return array{0: bool, 1: string} */
-    private function provaTelegram(): array
-    {
-        $bot = app(TelegramBotService::class);
-        if (! $bot->isConfigured()) {
-            return [false, 'Manca il token del bot.'];
-        }
-        $username = $bot->botVerificato();
-        if ($username === null) {
-            return [false, 'Telegram non risponde o il token non è valido.'];
-        }
-
-        $info = $bot->infoWebhook();
-        $atteso = $bot->urlWebhook();
-        if ($info === null) {
-            return [false, "Il bot @{$username} esiste, ma non riesco a leggere lo stato del collegamento."];
-        }
-        if ($info['url'] !== $atteso) {
-            return [false, $info['url'] === ''
-                ? "Il bot @{$username} esiste ma non è collegato a ProntoPA: premi «Salva» per collegarlo."
-                : "Il bot @{$username} è collegato a un altro indirizzo ({$info['url']}): premi «Salva» per collegarlo qui."];
-        }
-        if ($info['errore'] !== null) {
-            return [false, "Telegram non riesce a consegnare i messaggi a {$atteso}: «{$info['errore']}». L'indirizzo deve essere raggiungibile da internet in HTTPS."];
-        }
-
-        return [true, "Telegram collegato al bot @{$username}: i messaggi arrivano a ProntoPA."];
-    }
-
-    /** @return array{0: bool, 1: string} */
-    private function provaAi(): array
-    {
-        return app(OllamaService::class)->raggiungibile()
-            ? [true, 'L\'assistente locale risponde.']
-            : [false, 'L\'assistente locale non risponde: controlla l\'indirizzo e che il container del profilo Docker `ai` sia avviato.'];
-    }
-
-    /** @return array{0: bool, 1: string} */
-    private function provaAntivirus(): array
-    {
-        return app(ClamAvService::class)->raggiungibile()
-            ? [true, 'L\'antivirus risponde.']
-            : [false, 'L\'antivirus non risponde: serve il container del profilo Docker `security`.'];
     }
 }
