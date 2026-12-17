@@ -4,11 +4,21 @@ Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.0.0/).
 Per il dettaglio funzionalità per release vedi [TODO.md](TODO.md) (roadmap
 completata) e [PIANO-SVILUPPO.md](PIANO-SVILUPPO.md) (piano/motivazioni).
 
+## [1.0.27] - 2026-12-17
+
+### Modificato
+- Dipendenze aggiornate: ldaprecord 4.1.3, php-jwt 7.3.0, Fortify 1.45, spatie/laravel-permission 8.6.1,
+  Breeze 2.4.3; lato browser Alpine.js 3.17.6, axios 1.22.0, Chart.js 4.6.3, Vite 8.4.1.
+
 ## [1.0.26] - 2026-12-17
 
 ### Corretto
 - Il gestore che cambia la tipologia di una segnalazione passandola a una tipologia che non segue torna
   alla dashboard con un messaggio, invece di finire su una pagina di errore (la scheda non la vede più).
+
+### Sicurezza
+- Aggiornate le dipendenze con avvisi di sicurezza pubblicati il 16/12: Symfony 8.2.2, Laravel 13.48,
+  Guzzle, webauthn-lib e librerie collegate.
 
 ## [1.0.25] - 2026-12-02
 
