@@ -4,6 +4,13 @@ Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.0.0/).
 Per il dettaglio funzionalità per release vedi [TODO.md](TODO.md) (roadmap
 completata) e [PIANO-SVILUPPO.md](PIANO-SVILUPPO.md) (piano/motivazioni).
 
+## [1.0.30] - 2026-12-17
+
+### Corretto
+- Stato del sistema mostrava Telegram (e assistente AI, antivirus) «Da verificare» anche quando funzionava:
+  l'esito della prova durava 30 minuti e poi serviva premere di nuovo «Prova». Ora le integrazioni accese si
+  verificano da sole ogni ora (`integrazioni:verifica`, nessun passo manuale) e il riquadro dice a che ora.
+
 ## [1.0.29] - 2026-12-17
 
 ### Modificato

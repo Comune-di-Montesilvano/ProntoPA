@@ -34,6 +34,9 @@ Schedule::command('deleghe:rinnovi')->monthlyOn(1, '07:00')->runInBackground();
 // Lock di 10 minuti (non le 24 h di default): uno scheduler ucciso non blocca i giri per un giorno.
 Schedule::command('avvisi:invia')->everyFifteenMinutes()->withoutOverlapping(10)->runInBackground();
 
+// Integrazioni accese provate ogni ora (1.0.30): Stato del sistema legge l'esito, senza chiamate di rete.
+Schedule::command('integrazioni:verifica')->hourlyAt(7)->withoutOverlapping(10)->runInBackground();
+
 // Difesa in profondità se Sentry non è configurato: senza questo, job
 // falliti (webhook irraggiungibile, Ollama giù) restano invisibili in
 // failed_jobs a tempo indefinito.

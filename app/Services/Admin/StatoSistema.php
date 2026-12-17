@@ -282,12 +282,14 @@ class StatoSistema
             return null;
         }
         $url = route('admin.integrazioni');
-        $esito = Cache::get("integrazioni:prova:$slug");
+        $esito = Cache::get(app(ProveIntegrazioni::class)->chiave($slug));
 
         if (! is_array($esito) || ! array_key_exists('ok', $esito)) {
-            return new Riquadro($slug, $titolo, Riquadro::NON_VERIFICABILE, 'Verifica dalla pagina Integrazioni.', $url);
+            // Si prova da sola ogni ora (integrazioni:verifica): grigio = scheduler fermo o appena accesa.
+            return new Riquadro($slug, $titolo, Riquadro::NON_VERIFICABILE, 'Non ancora verificata: la verifica automatica gira ogni ora, oppure premi «Prova» nella pagina Integrazioni.', $url);
         }
+        $quando = isset($esito['quando']) ? ' (verificato alle '.\Illuminate\Support\Carbon::parse($esito['quando'])->timezone((string) config('app.timezone'))->format('H:i').')' : '';
 
-        return new Riquadro($slug, $titolo, $esito['ok'] ? Riquadro::OK : Riquadro::PROBLEMA, (string) ($esito['messaggio'] ?? ''), $url);
+        return new Riquadro($slug, $titolo, $esito['ok'] ? Riquadro::OK : Riquadro::PROBLEMA, (string) ($esito['messaggio'] ?? '').$quando, $url);
     }
 }
