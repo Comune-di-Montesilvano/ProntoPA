@@ -652,8 +652,22 @@ class SegnalazioneController extends Controller
             'visibile_impresa' => false,
         ]);
 
-        return redirect()->route('segnalazioni.show', $segnalazione->id_segnalazione)
-            ->with('success', "Tipologia cambiata in {$dopo}.");
+        return $this->dopoCorrezione($request, $segnalazione, "Tipologia cambiata in {$dopo}.");
+    }
+
+    /**
+     * Dopo una correzione (tipologia, sede) la segnalazione può uscire da ciò che l'utente vede
+     * (gestore di altre tipologie): tornare alla scheda darebbe 403, si torna alla dashboard.
+     */
+    private function dopoCorrezione(Request $request, Segnalazione $segnalazione, string $messaggio): RedirectResponse
+    {
+        if ($request->user()->can('view', $segnalazione->fresh())) {
+            return redirect()->route('segnalazioni.show', $segnalazione->id_segnalazione)
+                ->with('success', $messaggio);
+        }
+
+        return redirect()->route('dashboard')
+            ->with('success', "{$messaggio} La segnalazione #{$segnalazione->id_segnalazione} ora la seguono altri gestori.");
     }
 
     /**
@@ -686,8 +700,7 @@ class SegnalazioneController extends Controller
             'visibile_impresa' => false,
         ]);
 
-        return redirect()->route('segnalazioni.show', $segnalazione->id_segnalazione)
-            ->with('success', "Sede cambiata in {$dopo}.");
+        return $this->dopoCorrezione($request, $segnalazione, "Sede cambiata in {$dopo}.");
     }
 
     /** Toglie la scadenza fissata a mano: torna quella calcolata dalla regola (spec §3). */

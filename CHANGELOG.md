@@ -4,6 +4,12 @@ Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.0.0/).
 Per il dettaglio funzionalità per release vedi [TODO.md](TODO.md) (roadmap
 completata) e [PIANO-SVILUPPO.md](PIANO-SVILUPPO.md) (piano/motivazioni).
 
+## [1.0.26] - 2026-12-17
+
+### Corretto
+- Il gestore che cambia la tipologia di una segnalazione passandola a una tipologia che non segue torna
+  alla dashboard con un messaggio, invece di finire su una pagina di errore (la scheda non la vede più).
+
 ## [1.0.25] - 2026-12-02
 
 ### Corretto
