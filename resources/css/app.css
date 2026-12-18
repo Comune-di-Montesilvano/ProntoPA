@@ -378,14 +378,14 @@
 .pa-crono-m-nota { --colore: var(--slate-600); }
 .pa-crono-m-lavoro { --colore: #0d9488; }
 .pa-crono-m-richiesta { --colore: var(--ente-primary); }
+.pa-crono-m-foto, .pa-crono-m-file { --colore: var(--slate-700); }
 .pa-crono-m-risegnalata, .pa-crono-m-pausa { --colore: var(--amber-600); }
-.pa-crono-riga-2 { top: -36px; }
+.pa-crono-marcatore.pa-crono-riga-2 { margin-left: 13px; }
 /* Avvisi partiti: punti piccoli sul bordo basso, per non confondersi con chi ha scritto. */
 .pa-crono-m-avviso { --colore: var(--slate-500); width: 18px; height: 18px; margin-left: -9px; font-size: 9px; }
 .pa-crono-marcatore.pa-crono-sotto { top: auto; bottom: -9px; }
-.pa-crono-marcatore.pa-crono-sotto.pa-crono-riga-2 { bottom: -9px; margin-left: 2px; }
 .pa-crono-sotto > .pa-crono-fumetto { bottom: auto; top: calc(100% + 8px); }
-.pa-crono-quanti { position: absolute; top: -9px; right: -9px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px;
+.pa-crono-quanti { position: absolute; bottom: -7px; right: -9px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px;
   background: var(--colore); color: #fff; font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; }
 /* Date dei passaggi: una tacca e il giorno, sotto il punto in cui cambia il tratto. */
 .pa-crono-eventi { position: relative; height: 24px; margin-top: 10px; }
@@ -396,9 +396,17 @@
 .pa-crono-eventi span.pa-crono-evento-sinistra { transform: none; }
 .pa-crono-eventi span.pa-crono-evento-sinistra::before { left: 0; }
 .pa-crono-fumetto { display: none; position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%);
-  z-index: 10; min-width: 200px; max-width: 280px; padding: 8px 10px; border-radius: 8px; background: #fff;
+  z-index: 10; width: max-content; min-width: 180px; max-width: 300px; padding: 10px 12px; border-radius: 8px; background: #fff;
   border: 1px solid var(--slate-200); box-shadow: 0 8px 24px rgb(15 23 42 / .18);
-  font-size: 12px; line-height: 1.4; color: var(--slate-700); flex-direction: column; gap: 2px; }
+  font-size: 13px; line-height: 1.4; color: var(--slate-700); flex-direction: column; gap: 8px;
+  white-space: normal; text-align: left; font-weight: 400; cursor: auto; }
+.pa-crono-voce { display: flex; flex-direction: column; gap: 1px; }
+.pa-crono-voce + .pa-crono-voce { padding-top: 8px; border-top: 1px solid var(--slate-100); }
+.pa-crono-voce strong { font-weight: 600; color: var(--ink); }
+.pa-crono-voce small { font-size: 12px; color: var(--slate-500); }
+.pa-crono-voce-testo { margin-top: 2px; color: var(--slate-700); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.pa-crono-voce img { margin-top: 4px; width: 100%; max-height: 140px; object-fit: cover; border-radius: 6px; }
+.pa-crono-fumetto-voci { max-height: 340px; overflow-y: auto; }
 .pa-crono-tratto:hover > .pa-crono-fumetto, .pa-crono-tratto:focus-visible > .pa-crono-fumetto,
 .pa-crono-tratto:focus > .pa-crono-fumetto,
 .pa-crono-marcatore:hover > .pa-crono-fumetto, .pa-crono-marcatore:focus-visible > .pa-crono-fumetto,

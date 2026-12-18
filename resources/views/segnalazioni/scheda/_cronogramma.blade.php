@@ -28,9 +28,11 @@
                             @if($tratto['scritta'])<span class="pa-crono-chi">{{ $tratto['scritta'] }}</span>@endif
                         </span>
                         <span class="pa-crono-fumetto {{ $lato($tratto['sinistra'] + $tratto['larghezza'] / 2) }}" aria-hidden="true">
-                            @foreach($righe($tratto['fumetto']) as $i => $riga)
-                                <span class="{{ $i === 0 ? 'font-semibold text-[var(--ink)]' : '' }}">{{ $riga }}</span>
-                            @endforeach
+                            <span class="pa-crono-voce">
+                                @foreach($righe($tratto['fumetto']) as $i => $riga)
+                                    @if($i === 0)<strong>{{ $riga }}</strong>@else<span>{{ $riga }}</span>@endif
+                                @endforeach
+                            </span>
                         </span>
                     </div>
                 @endforeach
@@ -52,15 +54,21 @@
                 @endforeach
 
                 @php $icone = ['scuola' => 'fa-school', 'risposta' => 'fa-reply', 'nota' => 'fa-note-sticky', 'lavoro' => 'fa-helmet-safety',
-                    'richiesta' => 'fa-question', 'risegnalata' => 'fa-bell', 'pausa' => 'fa-pause', 'avviso' => 'fa-envelope']; @endphp
+                    'richiesta' => 'fa-question', 'risegnalata' => 'fa-bell', 'pausa' => 'fa-pause', 'avviso' => 'fa-envelope',
+                    'foto' => 'fa-camera', 'file' => 'fa-paperclip']; @endphp
                 @foreach($c['marcatori'] as $m)
                     <div class="pa-crono-marcatore pa-crono-m-{{ $m['tipo'] }} {{ ($m['riga'] ?? 0) ? 'pa-crono-riga-2' : '' }} {{ ($m['sotto'] ?? false) ? 'pa-crono-sotto' : '' }}" tabindex="0" style="left: {{ $pct($m['posizione']) }}"
                          aria-label="{{ $etichettaAria($m['fumetto']) }}">
                         <span aria-hidden="true"><i class="fas {{ $icone[$m['tipo']] ?? 'fa-circle' }}"></i></span>
                         @if($m['quanti'] > 1)<span class="pa-crono-quanti" aria-hidden="true">{{ $m['quanti'] }}</span>@endif
-                        <span class="pa-crono-fumetto {{ $lato($m['posizione']) }}" aria-hidden="true">
-                            @foreach(explode("\n", $m['fumetto']) as $riga)
-                                <span>{{ $riga }}</span>
+                        <span class="pa-crono-fumetto pa-crono-fumetto-voci {{ $lato($m['posizione']) }}" aria-hidden="true">
+                            @foreach($m['voci'] as $voce)
+                                <span class="pa-crono-voce">
+                                    <strong>{{ $voce['titolo'] }}</strong>
+                                    <small>{{ $voce['quando'] }}</small>
+                                    @if($voce['testo'])<span class="pa-crono-voce-testo">{{ $voce['testo'] }}</span>@endif
+                                    @if($voce['foto'])<img src="{{ $voce['foto'] }}" alt="" loading="lazy">@endif
+                                </span>
                             @endforeach
                         </span>
                     </div>

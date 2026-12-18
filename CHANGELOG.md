@@ -4,6 +4,17 @@ Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.0.0/).
 Per il dettaglio funzionalità per release vedi [TODO.md](TODO.md) (roadmap
 completata) e [PIANO-SVILUPPO.md](PIANO-SVILUPPO.md) (piano/motivazioni).
 
+## [1.0.32] - 2026-12-18
+
+### Corretto
+- «Com'è andata finora»: la data di un giorno va sotto il primo momento di quel giorno. Una richiesta fatta
+  stamattina aveva il «18» in fondo, sotto «Oggi», come se fosse venuta dopo.
+- Foto e file allegati compaiono come punti sulla barra; nel fumetto la miniatura della foto.
+- Fumetti leggibili: chi e cosa in grassetto, quando, il testo (fino a quattro righe); punti vicini di tipo
+  diverso diventano un punto solo col numero, con tutte le voci nel fumetto, invece di coprirsi.
+- Il tasto indietro della scheda torna alla pagina di partenza anche dopo un'azione (prima, dopo un'azione,
+  portava l'admin allo Stato del sistema); senza pagina di partenza porta all'elenco delle segnalazioni.
+
 ## [1.0.31] - 2026-12-17
 
 ### Modificato

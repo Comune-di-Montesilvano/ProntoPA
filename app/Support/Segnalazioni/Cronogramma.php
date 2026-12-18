@@ -27,7 +27,8 @@ use Illuminate\Support\Str;
  *
  * @phpstan-type Tratto array{stato: ?SegnalazioneStato, nome: string, classe: string, chi: ?string, deciso_da: ?string, da: Carbon, a: Carbon, sinistra: float, larghezza: float, durata: string, lavorativi: int, fumetto: string, cosa: string, scritta: ?string, iniziali: bool}
  * @phpstan-type Evento array{posizione: float, testo: string, riga?: int}
- * @phpstan-type Marcatore array{tipo: string, posizione: float, quanti: int, fumetto: string, sotto?: bool, riga?: int}
+ * @phpstan-type Voce array{titolo: string, quando: string, testo: ?string, foto: ?string}
+ * @phpstan-type Marcatore array{tipo: string, posizione: float, quanti: int, fumetto: string, voci: list<Voce>, sotto?: bool, riga?: int}
  */
 class Cronogramma
 {
@@ -268,10 +269,7 @@ class Cronogramma
             if ($breve && $tenuti !== []) {
                 $tenuti[count($tenuti) - 1]['fine'] = $g['fine'];
                 $tenuti[count($tenuti) - 1]['pause'][] = $g;
-                $pause[] = [
-                    'tipo' => 'pausa', 'posizione' => $this->posizione($g['inizio']), 'quanti' => 1,
-                    'fumetto' => 'Pausa di '.$this->durataBreve($g['inizio'], $g['fine']).' · '.$this->momento($g['inizio']),
-                ];
+                $pause[] = $this->marcatore('pausa', $g['inizio'], 'Pausa di '.$this->durataBreve($g['inizio'], $g['fine']));
 
                 continue;
             }
@@ -465,32 +463,37 @@ class Cronogramma
      */
     private function eventi(array $tratti, ?Carbon $chiusura, ?Carbon $scadenza): array
     {
+        $giornoDi = fn (CarbonInterface $t) => $this->da->isSameDay($this->a) ? $t->format('H:i') : $t->format('Y-m-d');
+        // Precedenza se lo spazio non basta: apertura, chiusura o oggi, scadenza, poi i passaggi dai più recenti.
         $momenti = [$this->da, $chiusura ?? $this->ora];
         if ($scadenza !== null && $scadenza->lte($this->a)) {
             $momenti[] = $scadenza;
         }
         // Chi lavora non vede chi altro ha avuto il lavoro (come in Attivita): niente passaggi prima del suo.
-        // Più passaggi nello stesso giorno: la data va sotto il primo (dove quel giorno comincia), poi
-        // dai giorni più recenti indietro, che vincono se lo spazio non basta.
         if ($this->lettura !== 'lavoro') {
-            $primi = [];
-            foreach (array_slice($tratti, 1) as $t) {
-                $chiave = $this->da->isSameDay($this->a) ? $t['da']->format('H:i') : $t['da']->format('Y-m-d');
-                if ($t['stato'] !== null && ! isset($primi[$chiave])) {
-                    $primi[$chiave] = $t['da'];
+            foreach (array_reverse(array_slice($tratti, 1)) as $t) {
+                if ($t['stato'] !== null) {
+                    $momenti[] = $t['da'];
                 }
             }
-            array_push($momenti, ...array_reverse(array_values($primi)));
+        }
+        // Una data per giorno, sotto il primo momento di quel giorno: una richiesta fatta stamattina ha il
+        // numero di oggi dove comincia il suo tratto, non in fondo sotto «Oggi».
+        $primo = [];
+        foreach ($momenti as $t) {
+            $k = $giornoDi($t);
+            if (! isset($primo[$k]) || $t->lt($primo[$k])) {
+                $primo[$k] = $t;
+            }
         }
         $messe = [];
         $giorni = [];
         foreach ($momenti as $t) {
-            // Una data per giorno (il testo è solo il numero: 2 novembre e 2 dicembre sono diversi).
-            $giorno = $this->da->isSameDay($this->a) ? $t->format('H:i') : $t->format('Y-m-d');
-            $e = ['posizione' => $this->posizione($t), 'testo' => $this->data($t)];
-            if (! in_array($giorno, $giorni, true) && $this->rigaLibera($messe, $e, 1) === 0) {
+            $k = $giornoDi($t);
+            $e = ['posizione' => $this->posizione($primo[$k]), 'testo' => $this->data($primo[$k])];
+            if (! in_array($k, $giorni, true) && $this->rigaLibera($messe, $e, 1) === 0) {
                 $messe[] = $e;
-                $giorni[] = $giorno;
+                $giorni[] = $k;
             }
         }
         usort($messe, fn ($x, $y) => $x['posizione'] <=> $y['posizione']);
@@ -631,6 +634,21 @@ class Cronogramma
 
     // ── Marcatori ────────────────────────────────────────────────────────────
 
+    /**
+     * Un punto sulla barra; nel fumetto chi e cosa (in grassetto), quando, il testo e la foto.
+     *
+     * @return Marcatore
+     */
+    private function marcatore(string $tipo, CarbonInterface $quando, string $titolo, ?string $testo = null, ?string $foto = null): array
+    {
+        $voce = ['titolo' => $titolo, 'quando' => $this->momento($quando), 'testo' => $testo, 'foto' => $foto];
+
+        return [
+            'tipo' => $tipo, 'posizione' => $this->posizione($quando), 'quanti' => 1,
+            'fumetto' => implode(' · ', array_filter([$titolo, $voce['quando'], $testo])), 'voci' => [$voce],
+        ];
+    }
+
     /** @return list<Marcatore> */
     private function marcatori(): array
     {
@@ -643,17 +661,29 @@ class Cronogramma
             $tipo = match ($this->lettura) {
                 'gestore' => $this->tipoMarcatore($nota, $autore),
                 'segnalante' => $this->tipoPerSegnalante($nota),
-                default => $quando->gte($this->da) ? ['nota', 'nota'] : null,
+                default => $quando->gte($this->da) ? ($this->scrittaDaChiLavora($nota) ? ['lavoro', 'ha scritto'] : ['nota', 'ha scritto']) : null,
             };
             if ($tipo === null) {
                 continue;
             }
-            $marcatori[] = [
-                'tipo' => $tipo[0],
-                'posizione' => $this->posizione($quando),
-                'quanti' => 1,
-                'fumetto' => $this->autore((int) $nota->id_utente).' · '.$this->momento($quando).' · '.$tipo[1],
-            ];
+            $testo = $nota->origine === NotaSegnalazione::ORIGINE_SOLLECITO || trim((string) $nota->testo) === ''
+                ? null : '«'.Str::limit(trim((string) $nota->testo), 160).'»';
+            $marcatori[] = $this->marcatore($tipo[0], $quando, $this->autore((int) $nota->id_utente).' '.$tipo[1], $testo);
+        }
+
+        // Foto e file: come nella Storia, li vede chiunque apra la segnalazione (chi lavora: dal suo arrivo).
+        /** @var \App\Models\AllegatoSegnalazione $allegato */
+        foreach ($this->s->allegati()->get() as $allegato) {
+            $quando = Carbon::parse($allegato->created_at);
+            if ($this->lettura === 'lavoro' && $quando->lt($this->da)) {
+                continue;
+            }
+            $foto = str_starts_with((string) $allegato->tipo, 'image/');
+            $frase = $allegato->fase === 'dopo' ? 'ha aggiunto una foto del lavoro finito' : ($foto ? 'ha aggiunto una foto' : 'ha allegato un file');
+            $marcatori[] = $this->marcatore($foto ? 'foto' : 'file', $quando,
+                $this->autore((int) $allegato->id_utente_creazione).' '.$frase,
+                $foto ? null : (string) $allegato->nome_originale,
+                $allegato->isFotoVisibile() ? route('segnalazioni.allegati.foto', [$this->s->id_segnalazione, $allegato->id_allegato]) : null);
         }
 
         if ($this->lettura === 'lavoro') {
@@ -662,14 +692,8 @@ class Cronogramma
         $accorpate = $this->s->duplicati()
             ->when($this->lettura === 'segnalante', fn ($q) => $q->where('id_utente_segnalazione', $this->lettore->id))->get();
         foreach ($accorpate as $accorpata) {
-            $quando = Carbon::parse($accorpata->data_segnalazione);
-            $marcatori[] = [
-                'tipo' => 'risegnalata',
-                'posizione' => $this->posizione($quando),
-                'quanti' => 1,
-                'fumetto' => $this->autore((int) $accorpata->id_utente_segnalazione).' · '.$this->momento($quando)
-                    .' · segnalata di nuovo (#'.$accorpata->id_segnalazione.')',
-            ];
+            $marcatori[] = $this->marcatore('risegnalata', Carbon::parse($accorpata->data_segnalazione),
+                $this->autore((int) $accorpata->id_utente_segnalazione).' l\'ha segnalata di nuovo', '#'.$accorpata->id_segnalazione);
         }
 
         return $marcatori;
@@ -679,7 +703,7 @@ class Cronogramma
      * Gestore: ogni scritto è un punto sulla barra, col colore di chi scrive. Le note che motivano un
      * passaggio stanno già nel fumetto del tratto.
      *
-     * @return array{0: string, 1: string}|null tipo e descrizione
+     * @return array{0: string, 1: string}|null tipo e frase dopo il nome
      */
     private function tipoMarcatore(NotaSegnalazione $nota, int $autore): ?array
     {
@@ -689,12 +713,12 @@ class Cronogramma
             (int) $nota->id_utente <= 0 => null,
             $nota->origine === NotaSegnalazione::ORIGINE_SOLLECITO => ['risegnalata', 'ha sollecitato'],
             $nota->origine === NotaSegnalazione::ORIGINE_INTEGRAZIONE => ['scuola', 'ha aggiunto informazioni'],
-            $nota->origine === NotaSegnalazione::ORIGINE_RICHIESTA => ['richiesta', 'ha chiesto informazioni a chi ha segnalato'],
+            $nota->origine === NotaSegnalazione::ORIGINE_RICHIESTA => ['richiesta', 'ha chiesto informazioni'],
             $nota->origine !== null, $nota->motivaUnPassaggio() => null,
-            $daSegnalante => ['scuola', 'ha scritto: «'.Str::limit((string) $nota->testo, 80).'»'],
-            $this->scrittaDaChiLavora($nota) => ['lavoro', 'ha scritto: «'.Str::limit((string) $nota->testo, 80).'»'],
-            (bool) $nota->visibile_web => ['risposta', 'ha risposto a chi ha segnalato: «'.Str::limit((string) $nota->testo, 80).'»'],
-            default => ['nota', 'nota interna: «'.Str::limit((string) $nota->testo, 80).'»'],
+            $daSegnalante => ['scuola', 'ha scritto'],
+            $this->scrittaDaChiLavora($nota) => ['lavoro', 'ha scritto'],
+            (bool) $nota->visibile_web => ['risposta', 'ha risposto a chi ha segnalato'],
+            default => ['nota', 'ha scritto una nota interna'],
         };
     }
 
@@ -725,14 +749,8 @@ class Cronogramma
             if ($prima === null || $prima->created_at === null) {
                 continue;
             }
-            $quando = Carbon::parse($prima->created_at);
             $a = $righe->map(fn ($n) => ($n->utente->name ?? $n->destinatario).' ('.$n->canaleLeggibile().')')->unique()->implode(', ');
-            $avvisi[] = [
-                'tipo' => 'avviso',
-                'posizione' => $this->posizione($quando),
-                'quanti' => 1,
-                'fumetto' => $this->momento($quando).' · avviso «'.$prima->etichetta().'» a '.$a,
-            ];
+            $avvisi[] = $this->marcatore('avviso', Carbon::parse($prima->created_at), 'Avviso «'.$prima->etichetta().'»', 'a '.$a);
         }
 
         return $avvisi;
@@ -748,12 +766,12 @@ class Cronogramma
         if ((int) $nota->id_utente === $this->lettore->id) {
             return match ($nota->origine) {
                 NotaSegnalazione::ORIGINE_SOLLECITO => ['risegnalata', 'hai sollecitato'],
-                NotaSegnalazione::ORIGINE_INTEGRAZIONE => ['risegnalata', 'hai aggiunto informazioni'],
+                NotaSegnalazione::ORIGINE_INTEGRAZIONE => ['scuola', 'hai aggiunto informazioni'],
                 default => ['scuola', 'hai scritto'],
             };
         }
 
-        return (int) $nota->id_utente > 0 && ! $this->scrittaDaSegnalante($nota) ? ['risposta', "messaggio dell'ufficio"] : null;
+        return (int) $nota->id_utente > 0 && ! $this->scrittaDaSegnalante($nota) ? ['risposta', 'ti ha scritto'] : null;
     }
 
     /** Nome dell'autore come lo vede chi legge: il segnalante vede "Tu" o l'ufficio. */
@@ -783,9 +801,11 @@ class Cronogramma
         $gruppi = [];
         foreach ($marcatori as $m) {
             $i = count($gruppi) - 1;
-            if ($i >= 0 && $gruppi[$i]['tipo'] === $m['tipo'] && $m['posizione'] - $gruppi[$i]['posizione'] < self::RAGGRUPPA_ENTRO) {
+            // Vicini si coprirebbero: un punto solo col numero, nel fumetto tutte le voci (anche di tipo diverso).
+            if ($i >= 0 && $m['posizione'] - $gruppi[$i]['posizione'] < self::RAGGRUPPA_ENTRO) {
                 $gruppi[$i]['quanti']++;
                 $gruppi[$i]['fumetto'] .= "\n".$m['fumetto'];
+                $gruppi[$i]['voci'] = [...$gruppi[$i]['voci'], ...$m['voci']];
 
                 continue;
             }
