@@ -45,12 +45,12 @@ class NavigazioneMobileTest extends TestCase
             ->assertSee('href="'.e($elenco).'"', false);
     }
 
-    public function test_scheda_senza_provenienza_torna_alla_dashboard(): void
+    public function test_scheda_senza_provenienza_torna_all_elenco(): void
     {
         $s = Segnalazione::factory()->create(['id_stato_segnalazione' => 2]);
 
         $this->actingAs($this->gestore)->withHeader('referer', 'https://altro.example.it/x')->get(route('segnalazioni.show', $s))
             ->assertOk()
-            ->assertSee('href="'.e(route('dashboard')).'"', false);
+            ->assertSee('href="'.e(route('gestione.dashboard')).'"', false);
     }
 }

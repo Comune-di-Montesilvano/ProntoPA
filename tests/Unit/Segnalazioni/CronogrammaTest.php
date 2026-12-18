@@ -214,7 +214,7 @@ class CronogrammaTest extends TestCase
         $this->assertStringContainsString('nota interna', $c['marcatori'][1]['fumetto']);
     }
 
-    public function test_marcatori_vicini_di_tipo_diverso_su_righe_diverse(): void
+    public function test_marcatori_vicini_di_tipo_diverso_in_un_punto_solo(): void
     {
         $scuola = User::factory()->create();
         $scuola->assignRole('segnalatore');
@@ -224,8 +224,11 @@ class CronogrammaTest extends TestCase
 
         $c = $this->crono($s, '2026-11-16 09:00:00');
 
-        $this->assertSame(['risegnalata', 'risposta'], array_column($c['marcatori'], 'tipo'));
-        $this->assertSame([0, 1], array_column($c['marcatori'], 'riga'));
+        // Si coprirebbero: un punto col numero, nel fumetto entrambe le voci.
+        $this->assertCount(1, $c['marcatori']);
+        $this->assertSame(2, $c['marcatori'][0]['quanti']);
+        $this->assertSame(['ha sollecitato', 'ha risposto a chi ha segnalato'],
+            array_map(fn ($v) => substr($v['titolo'], strpos($v['titolo'], ' ha ') + 1), $c['marcatori'][0]['voci']));
     }
 
     public function test_intervallo_nullo_un_tratto_pieno(): void
@@ -532,7 +535,8 @@ class CronogrammaTest extends TestCase
         $avvisi = array_values(array_filter($gestore['marcatori'], fn ($m) => $m['tipo'] === 'avviso'));
         $this->assertCount(1, $avvisi);
         $this->assertTrue($avvisi[0]['sotto']);
-        $this->assertStringContainsString('«Assegnata» a Sara Scuola', $avvisi[0]['fumetto']);
+        $this->assertSame('Avviso «Assegnata»', $avvisi[0]['voci'][0]['titolo']);
+        $this->assertStringContainsString('a Sara Scuola (email)', (string) $avvisi[0]['voci'][0]['testo']);
 
         $this->assertNotContains('avviso', array_column($this->cronoPer($s, $scuola, '2026-11-13 09:00:00')['marcatori'], 'tipo'));
     }
@@ -548,7 +552,39 @@ class CronogrammaTest extends TestCase
         $c = $this->crono($s, '2026-11-13 09:00:00');
 
         $this->assertSame(['scuola', 'lavoro'], array_column($c['marcatori'], 'tipo'));
-        $this->assertStringContainsString('Sara Scuola', $c['marcatori'][0]['fumetto']);
+        $this->assertSame('Sara Scuola ha scritto', $c['marcatori'][0]['voci'][0]['titolo']);
+        $this->assertSame('«x»', $c['marcatori'][0]['voci'][0]['testo']);
+    }
+
+    /** #3572: richiesta fatta stamattina; il numero di oggi va dove comincia il tratto, non in fondo sotto «Oggi». */
+    public function test_data_di_oggi_sotto_il_primo_momento_del_giorno(): void
+    {
+        $operaio = User::factory()->create();
+        $s = $this->segnalazione('2026-11-06 09:00:00', ['id_stato_segnalazione' => 11]);
+        $this->storico($s, 3, '2026-11-25 09:14:00', $operaio->id);
+        $this->storico($s, 11, '2026-12-18 10:41:00');
+
+        $c = $this->crono($s, '2026-12-18 16:00:00');
+
+        $diciotto = array_values(array_filter($c['eventi'], fn ($e) => $e['testo'] === '18'));
+        $this->assertCount(1, $diciotto);
+        $this->assertEqualsWithDelta(collect($c['tratti'])->last()['sinistra'], $diciotto[0]['posizione'], 0.0001);
+    }
+
+    public function test_foto_allegata_e_un_punto_con_la_miniatura(): void
+    {
+        [$scuola, , $s] = $this->scenaScuola();
+        \App\Models\AllegatoSegnalazione::withoutEvents(fn () => \App\Models\AllegatoSegnalazione::create([
+            'id_segnalazione' => $s->id_segnalazione, 'nome_originale' => 'albero.jpg', 'percorso' => 'x/albero.jpg',
+            'tipo' => 'image/jpeg', 'dimensione' => 10, 'id_utente_creazione' => $scuola->id,
+        ])->forceFill(['created_at' => '2026-11-11 15:00:00'])->save());
+
+        $c = $this->crono($s, '2026-11-13 09:00:00');
+
+        $foto = collect($c['marcatori'])->firstWhere('tipo', 'foto');
+        $this->assertNotNull($foto);
+        $this->assertSame('Sara Scuola ha aggiunto una foto', $foto['voci'][0]['titolo']);
+        $this->assertStringContainsString('/foto', (string) $foto['voci'][0]['foto']);
     }
 
 }

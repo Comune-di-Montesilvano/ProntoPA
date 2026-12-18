@@ -265,10 +265,39 @@ class SegnalazioneController extends Controller
                 ->concat($ordinati['altri']->each(fn ($a) => $a->setAttribute('copre', false)));
         }
 
+        $indietro = $this->indietro($segnalazione);
+
         return view('segnalazioni.show', compact(
             'segnalazione', 'lettura', 'prossimoPasso', 'attivita', 'storia', 'cronogramma', 'fatti', 'azioniDisponibili',
-            'operatori', 'squadre', 'appaltiValidi', 'fotoPrima', 'fotoDopo',
+            'operatori', 'squadre', 'appaltiValidi', 'fotoPrima', 'fotoDopo', 'indietro',
         ));
+    }
+
+    /**
+     * Tasto indietro della scheda: la pagina da cui si è arrivati (elenco con filtri e pagina), ricordata in
+     * sessione perché dopo un'azione la pagina precedente è la scheda stessa; altrimenti l'elenco delle
+     * segnalazioni, mai la home del ruolo (per l'admin è lo Stato del sistema).
+     */
+    private function indietro(Segnalazione $segnalazione): string
+    {
+        $chiave = 'scheda.indietro.'.$segnalazione->id_segnalazione;
+        $prec = url()->previous();
+        $base = rtrim(url('/'), '/');
+        $scheda = route('segnalazioni.show', $segnalazione);
+        $stessaScheda = $prec === $scheda || (bool) preg_match('#^'.preg_quote($scheda, '#').'[/?\#]#', $prec);
+        if (str_starts_with($prec, $base.'/') && ! $stessaScheda) {
+            session()->put($chiave, $prec);
+
+            return $prec;
+        }
+        $ricordata = session($chiave);
+        if (is_string($ricordata) && $ricordata !== '') {
+            return $ricordata;
+        }
+        $utente = auth()->user();
+
+        return $utente !== null && ($utente->hasAnyRole(['admin', 'gestore']) || $utente->isAdmin() || $utente->isGestore())
+            ? route('gestione.dashboard') : route('dashboard');
     }
 
     // ── Esegui azione workflow ────────────────────────────────────────────────
