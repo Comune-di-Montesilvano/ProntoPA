@@ -56,7 +56,7 @@ class SegnalazioneFuoriSedeTest extends TestCase
     {
         return Segnalazione::factory()->create($attr + [
             'id_plesso' => 0, 'id_tipologia_segnalazione' => 1, 'id_stato_segnalazione' => 1, 'data_chiusura' => null,
-            'id_utente_segnalazione' => $this->supervisore->id, 'flag_riservata' => false,
+            'id_utente_segnalazione' => $this->supervisore->id, 'flag_riservata' => true, // il default a DB: fuori dalle statistiche pubbliche
             'luogo_lat' => self::LAT + $metriNord / 111320,
             'luogo_lng' => self::LNG + $metriEst / (111320 * cos(deg2rad(self::LAT))),
         ]);
@@ -180,9 +180,17 @@ class SegnalazioneFuoriSedeTest extends TestCase
 
         $this->assertTrue(AdesioneSegnalazione::where(['id_segnalazione' => $s->id_segnalazione, 'id_utente' => $this->operaio->id])->exists());
         $this->get(route('segnalazioni.show', $s))->assertOk();
+    }
 
-        $riservata = $this->buca(['flag_riservata' => true], 500);
-        $this->actingAs($this->operaio)->post(route('segnalazioni.aggiornamento', $riservata), ['testo' => 'x'])->assertForbidden();
+    /** La 1.0.33 non riconosceva come doppione le segnalazioni appena aperte dal form. */
+    public function test_doppione_di_una_aperta_dal_form_da_un_altro(): void
+    {
+        $this->invia($this->supervisore)->assertSessionHasNoErrors();
+
+        foreach ([$this->operaio, $this->supervisore] as $u) {
+            $this->invia($u, ['titolo' => 'Di nuovo'])->assertSessionHasErrors('esistente');
+        }
+        $this->assertSame(1, Segnalazione::count());
     }
 
     public function test_luogo_in_elenco_gestione_anteprima_ed_export(): void

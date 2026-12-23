@@ -23,6 +23,7 @@ class IntegrazioniController extends Controller
         'spid' => 'INTEGRAZIONI_SPID',
         'telegram' => 'INTEGRAZIONI_TELEGRAM',
         'webhook' => 'INTEGRAZIONI_WEBHOOK',
+        'utenzepa' => 'INTEGRAZIONI_UTENZEPA',
         'ai' => 'INTEGRAZIONI_AI',
         'antivirus' => 'INTEGRAZIONI_ANTIVIRUS',
         'allegati' => 'INTEGRAZIONI_ALLEGATI',
@@ -40,6 +41,7 @@ class IntegrazioniController extends Controller
             'spid' => $problemiSpid === [],
             'telegram' => filled(Impostazione::get('telegram_bot_token')),
             'webhook' => filled(Impostazione::get('webhook_cittadini_url')),
+            'utenzepa' => app(\App\Services\UtenzePa\UtenzePa::class)->configurato(),
             'ai' => (bool) Impostazione::get('ai_enabled', false),
             'antivirus' => (bool) Impostazione::get('antivirus_enabled', false),
         ];
@@ -47,6 +49,7 @@ class IntegrazioniController extends Controller
             'spid' => implode(' ', $problemiSpid),
             'telegram' => $attivo['telegram'] ? '' : 'Manca il token del bot.',
             'webhook' => $attivo['webhook'] ? '' : 'Manca l\'indirizzo a cui inviare gli aggiornamenti.',
+            'utenzepa' => $attivo['utenzepa'] ? '' : 'Servono l\'indirizzo e un segreto di almeno 32 caratteri, uguale a quello di UtenzePA.',
             'ai' => $attivo['ai'] ? '' : 'Spenta: titolo, suggerimenti e ricerca dei duplicati simili non sono disponibili.',
             'antivirus' => $attivo['antivirus'] ? '' : 'Spento: gli allegati non vengono controllati.',
         ];

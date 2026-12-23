@@ -6,6 +6,7 @@
             'spid' => ['titolo' => 'Accesso SPID e CIE', 'desc' => 'Permette a scuole e ditte di entrare con la propria identità digitale.'],
             'telegram' => ['titolo' => 'Telegram', 'desc' => 'Avvisi e azioni rapide per gestori e operai tramite il bot.'],
             'webhook' => ['titolo' => 'Aggiornamenti al sito del Comune', 'desc' => 'A ogni cambio di stato una segnalazione viene comunicata a un altro sistema.'],
+            'utenzepa' => ['titolo' => 'UtenzePA (immobili e impianti)', 'desc' => 'Segnalazioni su immobili e impianti del comune, e segnalazioni aperte visibili nelle schede di UtenzePA.'],
             'ai' => ['titolo' => 'Assistente locale', 'desc' => 'Titolo proposto, suggerimenti e ricerca dei duplicati simili, sempre in secondo piano.'],
             'antivirus' => ['titolo' => 'Antivirus sugli allegati', 'desc' => 'Controlla ogni file caricato; un file infetto viene messo in quarantena.'],
             'allegati' => ['titolo' => 'Allegati', 'desc' => 'Limiti e posizione dei file caricati con le segnalazioni.'],
@@ -94,6 +95,13 @@
                             <x-pa.impostazione chiave="webhook_cittadini_url" tipo="url" etichetta="Indirizzo a cui inviare gli aggiornamenti" />
                             <x-pa.impostazione chiave="webhook_cittadini_secret" tipo="segreto" etichetta="Segreto di firma"
                                 aiuto="Ogni invio viene firmato con questo segreto." />
+                            @break
+                        @case('utenzepa')
+                            <x-pa.impostazione chiave="utenzepa_url" tipo="url" etichetta="Indirizzo di UtenzePA"
+                                aiuto="Quello che si apre nel browser, senza altro in fondo." />
+                            <x-pa.impostazione chiave="utenzepa_token" tipo="segreto" etichetta="Segreto condiviso"
+                                aiuto="Lo stesso valore di PRONTOPA_TOKEN in UtenzePA, almeno 32 caratteri. In UtenzePA va indicato anche PRONTOPA_URL, l'indirizzo di questa applicazione." />
+                            <p class="text-sm text-gray-700"><a class="underline" href="{{ route('admin.enti.utenzepa') }}">Abbina le sedi agli immobili</a></p>
                             @break
                         @case('ai')
                             <x-pa.impostazione chiave="ai_enabled" tipo="bool" etichetta="Usa l'assistente locale" />

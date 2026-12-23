@@ -35,6 +35,18 @@
                   dove: @js($puoFuoriSede ? old('dove', '') : 'edificio'),
                   lat: @js(old('luogo_lat')),
                   lng: @js(old('luogo_lng')),
+                  {{-- Immobile o impianto di UtenzePA (1.0.34) --}}
+                  patrimonio: @js(old('utenzepa_id') ? ['tipo' => old('utenzepa_tipo'), 'id' => old('utenzepa_id'), 'nome' => old('utenzepa_etichetta', 'Immobile o impianto scelto')] : null),
+                  trovati: null,
+                  esitoPatrimonio: '',
+                  scegliPatrimonio(p) {
+                      this.trovati = null;
+                      {{-- Una scuola o un'altra sede censita: si segnala sulla sede, come sempre. --}}
+                      if (p.sede) { this.dove = 'edificio'; this.istituto = p.sede.istituto; this.$nextTick(() => { this.sede = p.sede.id }); return; }
+                      this.patrimonio = p;
+                      this.esitoPatrimonio = p.lat === null ? 'Posizione non nota in UtenzePA: indica il punto sulla mappa.' : '';
+                      if (p.lat !== null) window.paPuntoLuogo?.(p.lat, p.lng, 'Posizione da UtenzePA: se serve trascina il segnaposto.');
+                  },
                   indirizzi: @js($indirizzi),
                   sediUniche: @js($sediUniche),
                   tipologiaId: @js(old('id_tipologia_segnalazione') ? (int) old('id_tipologia_segnalazione') : null),
@@ -50,6 +62,7 @@
                       $watch('dove', (v) => { ignora = false; diversa = false; controllaSimili($data); if (v === 'luogo') $nextTick(() => paMappaLuogo()); });
                       $watch('lat', () => { ignora = false; diversa = false; controllaSimili($data) });
                       $watch('lng', () => controllaSimili($data));
+                      $watch('patrimonio', () => { ignora = false; diversa = false; controllaSimili($data) });
                       if (dove === 'luogo') $nextTick(() => paMappaLuogo());
                       controllaSimili($data)"
               x-on:luogo-scelto.window="lat = $event.detail.lat; lng = $event.detail.lng">
@@ -61,7 +74,7 @@
                     <p id="dove-etichetta" class="m-0 block text-sm font-medium text-gray-700">Dov'è il problema? *</p>
                     <input type="hidden" name="dove" :value="dove">
                     <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        @foreach(['edificio' => ['fa-school', 'In un edificio', 'Scuola o altra sede in elenco'], 'luogo' => ['fa-road', 'In strada o altrove', 'Un punto sulla mappa']] as $valore => [$icona, $nome, $aiuto])
+                        @foreach(['edificio' => ['fa-school', 'In un edificio', 'Scuola o altra sede in elenco'], 'luogo' => ['fa-road', 'In strada o altrove', $conUtenzePa ? 'Un punto sulla mappa, un impianto o un altro immobile' : 'Un punto sulla mappa']] as $valore => [$icona, $nome, $aiuto])
                             <button type="button" dusk="dove-{{ $valore }}" @click="dove = '{{ $valore }}'"
                                     :class="dove === '{{ $valore }}' ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-600' : 'border-gray-300 bg-white'" :aria-pressed="dove === '{{ $valore }}'"
                                     class="flex items-center gap-3 rounded-lg border px-4 py-3 text-left">
@@ -75,6 +88,35 @@
                 <div x-show="dove === 'luogo'" style="display: none" class="space-y-3">
                     <input type="hidden" name="luogo_lat" :value="lat" :disabled="dove !== 'luogo'">
                     <input type="hidden" name="luogo_lng" :value="lng" :disabled="dove !== 'luogo'">
+                    @if($conUtenzePa)
+                        <div>
+                            <x-input-label for="patrimonio-q" value="Immobile o impianto del comune (facoltativo)" />
+                            <input type="hidden" name="utenzepa_tipo" :value="patrimonio?.tipo" :disabled="dove !== 'luogo' || !patrimonio">
+                            <input type="hidden" name="utenzepa_id" :value="patrimonio?.id" :disabled="dove !== 'luogo' || !patrimonio">
+                            <input type="hidden" name="utenzepa_etichetta" :value="patrimonio?.nome" :disabled="dove !== 'luogo' || !patrimonio">
+                            <div x-show="patrimonio" style="display: none" class="mt-1 flex items-center justify-between gap-3 rounded-md border border-blue-600 bg-blue-50 px-3 py-2">
+                                <span class="font-medium text-gray-900" x-text="patrimonio?.nome"></span>
+                                <button type="button" class="shrink-0 text-sm font-semibold underline" @click="patrimonio = null; esitoPatrimonio = ''">Togli</button>
+                            </div>
+                            <div x-show="!patrimonio" class="mt-1 flex flex-col gap-2 sm:flex-row">
+                                <input id="patrimonio-q" type="text" maxlength="100" placeholder="Es. fontana, semaforo, cimitero"
+                                       @keydown.enter.prevent="cercaPatrimonio($data, $el.value)"
+                                       class="block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                                <x-pa.btn type="button" class="shrink-0" x-on:click="cercaPatrimonio($data, document.getElementById('patrimonio-q').value)">Cerca</x-pa.btn>
+                                <x-pa.btn type="button" class="shrink-0" x-show="lat && lng" x-on:click="cercaPatrimonio($data, '')">Vicino al punto</x-pa.btn>
+                            </div>
+                            <p class="m-0 mt-1 text-sm text-gray-600" role="status" x-text="esitoPatrimonio"></p>
+                            <ul x-show="trovati && !patrimonio" style="display: none" class="m-0 mt-1 max-h-72 list-none divide-y divide-gray-200 overflow-y-auto rounded-md border border-gray-300 p-0">
+                                <template x-for="p in trovati ?? []" :key="p.tipo + p.id">
+                                    <li><button type="button" class="w-full px-3 py-2 text-left hover:bg-gray-50" @click="scegliPatrimonio(p)">
+                                        <span class="block font-medium text-gray-900" x-text="p.nome"></span>
+                                        <span class="block text-sm text-gray-600" x-text="[p.sede ? 'Sede in elenco' : p.tipo_nome, p.indirizzo].filter(Boolean).join(' · ')"></span>
+                                    </button></li>
+                                </template>
+                            </ul>
+                            <x-input-error :messages="$errors->get('utenzepa_id')" class="mt-1" />
+                        </div>
+                    @endif
                     <div>
                         <x-input-label for="luogo" value="Via o punto di riferimento (facoltativo)" />
                         <div class="mt-1 flex flex-col gap-2 sm:flex-row">
@@ -175,7 +217,7 @@
                 <div>
                     <p class="m-0 pa-sezione-titolo">Esiste già</p>
                     <h2 id="esistente-titolo" class="m-0 text-lg font-semibold text-[var(--ink)]">C'è già una segnalazione aperta per questo</h2>
-                    <p class="m-0 mt-1 text-sm text-[var(--slate-700)]"><span x-text="dove === 'luogo' ? 'Stessa tipologia, entro {{ \App\Models\Segnalazione::METRI_DOPPIONE }} metri da qui.' : 'Stessa sede e stessa tipologia.'"></span> Scrivi lì: l'ufficio la sta già seguendo e riceve subito il tuo messaggio.</p>
+                    <p class="m-0 mt-1 text-sm text-[var(--slate-700)]"><span x-text="dove === 'luogo' ? patrimonio ? 'Stesso immobile o impianto, stessa tipologia.' : 'Stessa tipologia, entro {{ \App\Models\Segnalazione::METRI_DOPPIONE }} metri da qui.' : 'Stessa sede e stessa tipologia.'"></span> Scrivi lì: l'ufficio la sta già seguendo e riceve subito il tuo messaggio.</p>
                     <x-input-error :messages="$errors->get('esistente')" class="mt-2" />
                 </div>
                 <template x-if="esistente">
@@ -367,6 +409,7 @@
                     esito.textContent = testo;
                     window.dispatchEvent(new CustomEvent('luogo-scelto', { detail: { lat: Number(lat).toFixed(7), lng: Number(lng).toFixed(7) } }));
                 };
+                window.paPuntoLuogo = (lat, lng, testo) => metti(lat, lng, testo, true);
                 const lat0 = parseFloat(@js(old('luogo_lat'))), lng0 = parseFloat(@js(old('luogo_lng')));
                 if (Number.isFinite(lat0) && Number.isFinite(lng0)) metti(lat0, lng0, 'Punto già indicato: trascinalo per correggerlo.', true);
                 mappa.on('click', (e) => metti(e.latlng.lat, e.latlng.lng, 'Punto indicato: trascinalo per correggerlo.'));
@@ -409,11 +452,30 @@
 
     @push('scripts')
         <script>
+        async function cercaPatrimonio(data, q) {
+            const params = new URLSearchParams();
+            if (q.trim()) params.set('q', q.trim());
+            if (data.lat && data.lng) { params.set('lat', data.lat); params.set('lng', data.lng); }
+            if (!params.toString()) { data.esitoPatrimonio = 'Scrivi cosa cercare, oppure indica prima il punto.'; return; }
+            data.esitoPatrimonio = 'Cerco…';
+            data.trovati = null;
+            try {
+                const r = await fetch('{{ route('segnalazioni.cerca-patrimonio') }}?' + params, { headers: { 'Accept': 'application/json' } });
+                const dati = await r.json();
+                if (!r.ok) { data.esitoPatrimonio = dati.message || 'Ricerca non riuscita.'; return; }
+                data.trovati = dati.length ? dati : null;
+                data.esitoPatrimonio = dati.length ? '' : 'Nessun immobile o impianto trovato.';
+            } catch (e) {
+                data.esitoPatrimonio = 'Ricerca non riuscita: indica il punto sulla mappa.';
+            }
+        }
+
         async function controllaSimili(data) {
             const strada = data.dove === 'luogo';
             if (!data.tipologiaId || (strada ? !(data.lat && data.lng) : data.dove !== 'edificio' || !data.sede)) { data.simili = []; data.esistente = null; return; }
             const params = new URLSearchParams(strada
-                ? { id_tipologia_segnalazione: data.tipologiaId, luogo_lat: data.lat, luogo_lng: data.lng }
+                ? { id_tipologia_segnalazione: data.tipologiaId, luogo_lat: data.lat, luogo_lng: data.lng,
+                    ...(data.patrimonio ? { utenzepa_tipo: data.patrimonio.tipo, utenzepa_id: data.patrimonio.id } : {}) }
                 : { id_tipologia_segnalazione: data.tipologiaId, id_plesso: data.sede });
             try {
                 const es = await fetch('{{ route('segnalazioni.esistente') }}?' + params, { headers: { 'Accept': 'application/json' } });

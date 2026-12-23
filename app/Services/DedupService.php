@@ -94,14 +94,22 @@ class DedupService
 
     /**
      * Fuori dagli edifici (1.0.33): l'aperta della stessa tipologia entro 30 m. Cercata su tutte, anche su
-     * quelle che chi segnala non vede (l'operaio vede solo le sue), tranne le riservate altrui.
+     * quelle che chi segnala non vede (l'operaio vede solo le sue).
+     * `flag_riservata` non conta: nasce a 1 su tutte e riguarda solo le statistiche pubbliche.
+     * Con un immobile o impianto di UtenzePA (1.0.34) lo stesso oggetto è un doppione a ogni distanza e
+     * due oggetti diversi non lo sono mai (due lampioni vicini).
+     *
+     * @param  array{tipo: string, id: int}|null  $patrimonio
      */
-    public function apertaVicina(User $u, float $lat, float $lng, int $idTipologia, bool $ancheConPreventivo = false): ?Segnalazione
+    public function apertaVicina(User $u, float $lat, float $lng, int $idTipologia, bool $ancheConPreventivo = false, ?array $patrimonio = null): ?Segnalazione
     {
         return Segnalazione::aperte()
-            ->vicinoA($lat, $lng)
+            ->when($patrimonio === null,
+                fn ($q) => $q->vicinoA($lat, $lng),
+                fn ($q) => $q->where(fn ($o) => $o
+                    ->where(fn ($s) => $s->suUtenzePa($patrimonio['tipo'], $patrimonio['id']))
+                    ->orWhere(fn ($s) => $s->whereNull('utenzepa_id')->vicinoA($lat, $lng))))
             ->where('id_tipologia_segnalazione', $idTipologia)
-            ->where(fn ($q) => $q->where('flag_riservata', false)->orWhere(fn ($v) => $v->visibileA($u)))
             ->when(! $ancheConPreventivo, fn ($q) => $q->whereDoesntHave('storicoStati',
                 fn ($s) => $s->where('id_stato_segnalazione', SegnalazioneStato::PREVENTIVO_IN_ATTESA->value)))
             ->orderByRaw('CASE WHEN id_utente_segnalazione = ? THEN 0 ELSE 1 END', [$u->id])

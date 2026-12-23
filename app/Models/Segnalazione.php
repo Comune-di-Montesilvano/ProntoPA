@@ -64,6 +64,9 @@ class Segnalazione extends Model
         'luogo_lat',
         'luogo_lng',
         'luogo',
+        'utenzepa_tipo',
+        'utenzepa_id',
+        'utenzepa_nome',
     ];
 
     protected function casts(): array
@@ -91,6 +94,7 @@ class Segnalazione extends Model
             'embedding'              => 'array',
             'luogo_lat'              => 'float',
             'luogo_lng'              => 'float',
+            'utenzepa_id'            => 'integer',
         ];
     }
 
@@ -148,6 +152,10 @@ class Segnalazione extends Model
     {
         if (! $this->isFuoriSede()) {
             return null;
+        }
+
+        if (filled($this->utenzepa_nome)) {
+            return implode(' — ', array_filter([(string) $this->utenzepa_nome, (string) $this->luogo]));
         }
 
         return filled($this->luogo)
@@ -451,6 +459,14 @@ class Segnalazione extends Model
         return $query->whereNotNull('luogo_lat')->whereNotNull('luogo_lng')
             ->whereBetween('luogo_lat', [$lat - $metri / 111320 * 1.1, $lat + $metri / 111320 * 1.1])
             ->whereRaw("({$dy} * {$dy} + {$dx} * {$dx}) <= ".($metri * $metri));
+    }
+
+    /** Su un immobile o impianto di UtenzePA (1.0.34): indicato aprendola o, per gli immobili, dalla sede abbinata. */
+    public function scopeSuUtenzePa($query, string $tipo, int $id)
+    {
+        return $query->where(fn ($q) => $q
+            ->where(fn ($d) => $d->where('utenzepa_tipo', $tipo)->where('utenzepa_id', $id))
+            ->when($tipo === 'asset', fn ($d) => $d->orWhereIn('id_plesso', Plesso::where('utenzepa_id', $id)->select('id_plesso'))));
     }
 
     // ── Scope visibilità per ruolo ────────────────────────────────────────────

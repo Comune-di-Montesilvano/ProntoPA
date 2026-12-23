@@ -20,8 +20,8 @@ all'ufficio, e chi lavora per il comune deve poter segnalare ciò che non sta in
 - Form: «Edificio» / «Strada o altro luogo»; punto da GPS, mappa o ricerca indirizzo (dal server). Se `luogo`
   è vuoto lo riempie il job `TrovaIndirizzoLuogo` (Nominatim reverse).
 - Doppione: aperta con **stessa tipologia** entro 30 m (`Segnalazione::vicinoA`), cercata su tutte e non solo su
-  quelle visibili; stesso riquadro «Esiste già» e stessa conferma `diversa_da` delle sedi. Le riservate che chi
-  segnala non vede sono escluse. Stessa regola dei 30 m per accorpare.
+  quelle visibili; stesso riquadro «Esiste già» e stessa conferma `diversa_da` delle sedi.
+  Stessa regola dei 30 m per accorpare.
 - L'operaio vede anche ciò che ha aperto o a cui ha aderito, ma il lavoro resta di chi ce l'ha
   (`Segnalazione::lavoroDi`): fine lavori, passa e rimanda solo a lui.
 

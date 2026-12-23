@@ -80,6 +80,8 @@ Route::middleware('auth')->group(function () {
     Route::get('segnalazioni/esistente', [SegnalazioneController::class, 'esistente'])
         ->name('segnalazioni.esistente');
 
+    Route::get('segnalazioni/cerca-patrimonio', [SegnalazioneController::class, 'cercaPatrimonio'])
+        ->middleware('throttle:40,1')->name('segnalazioni.cerca-patrimonio');
     Route::get('segnalazioni/cerca-luogo', [SegnalazioneController::class, 'cercaLuogo'])
         ->middleware('throttle:20,1')->name('segnalazioni.cerca-luogo');
 
@@ -240,6 +242,8 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::get('enti', [EntiController::class, 'index'])->name('enti.index');
     Route::get('enti/nuovo', [EntiController::class, 'create'])->name('enti.create');
     Route::post('enti', [EntiController::class, 'store'])->name('enti.store');
+    Route::get('enti/utenzepa', [\App\Http\Controllers\Admin\AbbinaUtenzePaController::class, 'index'])->name('enti.utenzepa');
+    Route::patch('enti/utenzepa', [\App\Http\Controllers\Admin\AbbinaUtenzePaController::class, 'update'])->name('enti.utenzepa.update');
     Route::get('enti/{ente}', [EntiController::class, 'show'])->name('enti.show');
     Route::patch('enti/{ente}', [EntiController::class, 'update'])->name('enti.update');
     Route::delete('enti/{ente}', [EntiController::class, 'destroy'])->name('enti.destroy');

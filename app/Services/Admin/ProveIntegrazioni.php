@@ -8,6 +8,7 @@ use App\Services\Oidc\OidcClient;
 use App\Services\Oidc\OidcConfig;
 use App\Services\OllamaService;
 use App\Services\TelegramBotService;
+use App\Services\UtenzePa\UtenzePa;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -17,7 +18,7 @@ use Illuminate\Support\Facades\Cache;
  */
 class ProveIntegrazioni
 {
-    public const SLUG = ['spid', 'telegram', 'ai', 'antivirus'];
+    public const SLUG = ['spid', 'telegram', 'utenzepa', 'ai', 'antivirus'];
 
     /** Più del giro orario: un giro saltato non fa tornare grigio il riquadro; uno scheduler fermo sì. */
     public const VALIDITA_MINUTI = 180;
@@ -33,6 +34,7 @@ class ProveIntegrazioni
         return match ($slug) {
             'spid' => app(OidcConfig::class)->problemi() === [],
             'telegram' => filled(Impostazione::get('telegram_bot_token')),
+            'utenzepa' => app(UtenzePa::class)->configurato(),
             'ai' => (bool) Impostazione::get('ai_enabled', false),
             'antivirus' => (bool) Impostazione::get('antivirus_enabled', false),
             default => false,
@@ -45,6 +47,7 @@ class ProveIntegrazioni
         return match ($slug) {
             'spid' => $this->spid(),
             'telegram' => $this->telegram(),
+            'utenzepa' => $this->utenzepa(),
             'ai' => $this->ai(),
             'antivirus' => $this->antivirus(),
             default => throw new \InvalidArgumentException("Integrazione senza prova: $slug"),
@@ -106,6 +109,19 @@ class ProveIntegrazioni
         }
 
         return [true, "Telegram collegato al bot @{$username}: i messaggi arrivano a ProntoPA."];
+    }
+
+    /** @return array{0: bool, 1: string} */
+    private function utenzepa(): array
+    {
+        $utenzePa = app(UtenzePa::class);
+        if (! $utenzePa->configurato()) {
+            return [false, 'Servono l\'indirizzo e un segreto di almeno 32 caratteri.'];
+        }
+
+        return $utenzePa->cerca(['limit' => 1]) !== null
+            ? [true, 'UtenzePA risponde: immobili e impianti disponibili.']
+            : [false, 'UtenzePA non risponde o rifiuta il segreto: deve essere uguale a PRONTOPA_TOKEN di UtenzePA.'];
     }
 
     /** @return array{0: bool, 1: string} */
