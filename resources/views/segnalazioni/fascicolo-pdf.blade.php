@@ -61,8 +61,8 @@
         <td>{{ $segnalazione->utente?->name ?? '—' }}</td>
     </tr>
     <tr>
-        <td class="label">Sede / Plesso:</td>
-        <td>{{ $segnalazione->plesso?->nome ?? '—' }}
+        <td class="label">Sede / Luogo:</td>
+        <td>{{ $segnalazione->doveLeggibile(nomeOriginale: true) ?? '—' }}
             @if($segnalazione->plesso?->istituto) — {{ $segnalazione->plesso->istituto->nome }} @endif
         </td>
         <td class="label">Operatore:</td>

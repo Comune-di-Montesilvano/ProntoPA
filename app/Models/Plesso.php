@@ -18,11 +18,12 @@ class Plesso extends Model
     protected $fillable = [
         'id_istituto', 'nome', 'codice_meccanografico', 'indirizzo', 'email', 'recapiti', 'fonte_dati',
         'latitudine', 'longitudine', 'geocodifica_tentata_at',
+        'utenzepa_id', 'utenzepa_nome',
     ];
 
     protected function casts(): array
     {
-        return ['latitudine' => 'float', 'longitudine' => 'float', 'geocodifica_tentata_at' => 'datetime'];
+        return ['latitudine' => 'float', 'longitudine' => 'float', 'geocodifica_tentata_at' => 'datetime', 'utenzepa_id' => 'integer'];
     }
 
     /**

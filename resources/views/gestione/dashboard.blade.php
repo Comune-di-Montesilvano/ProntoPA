@@ -13,6 +13,7 @@
     // Etichette dei filtri attivi, ognuna con il link che la toglie
     $attivi = [];
     if ($q !== '') { $attivi[] = ['Cerca: '.$q, $senza('q')]; }
+    if ($nomePatrimonio) { $attivi[] = ['Su: '.$nomePatrimonio, $senza('patrimonio')]; }
     if ($filtro) { $attivi[] = [$filtriRapidi[$filtro], $senza('filtro')]; }
     if ($idTipologia) { $attivi[] = ['Tipologia: '.($tipologie->firstWhere('id_tipologia_segnalazione', $idTipologia)?->descrizione ?? $idTipologia), $senza('id_tipologia')]; }
     if ($idOperatore) { $attivi[] = ['Operatore: '.($operatori->firstWhere('id', $idOperatore)?->name ?? $idOperatore), $senza('id_operatore')]; }
@@ -92,6 +93,7 @@
         {{-- Ricerca, ordinamento e pannello filtri --}}
         <form method="GET" action="{{ route('gestione.dashboard') }}" class="flex flex-col gap-3">
             <input type="hidden" name="tab" value="{{ $tab }}">
+            @if($nomePatrimonio)<input type="hidden" name="patrimonio" value="{{ $filtri['patrimonio'] }}">@endif
             <div class="flex flex-wrap items-center gap-2">
                 <label for="filtro_q" class="sr-only">Cerca</label>
                 <input type="search" name="q" id="filtro_q" value="{{ $q }}" class="pa-input pa-input-auto min-w-[220px] flex-1"

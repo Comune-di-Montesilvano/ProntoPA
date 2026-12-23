@@ -14,7 +14,10 @@ class DedupService
 {
     /**
      * Trova segnalazioni aperte simili: stessa tipologia E stessa sede E recenti
-     * (+ somiglianza del testo se l'AI è attiva). Vuota se spenta o senza sede.
+     * (+ somiglianza del testo se l'AI è attiva). Vuota se spenta o senza luogo.
+     * Fuori dagli edifici (1.0.33) al posto della sede vale il punto, entro 30 m.
+     *
+     * @param  array{lat: float, lng: float}|null  $punto
      */
     public function trovaSimili(
         int    $idTipologia,
@@ -22,13 +25,14 @@ class DedupService
         ?string $testo = null,
         int    $limite = 5,
         bool   $soloSeAttivo = true,
+        ?array $punto = null,
     ): Collection {
         // L'accorpamento dalla scheda funziona anche con le adesioni pubbliche spente.
         if ($soloSeAttivo && ! Impostazione::get('adesioni_enabled', false)) {
             return collect();
         }
 
-        if ($idPlesso === null || $idPlesso <= 0) {
+        if ($punto === null && ($idPlesso === null || $idPlesso <= 0)) {
             return collect();
         }
 
@@ -36,7 +40,9 @@ class DedupService
 
         $query = Segnalazione::aperte()
             ->where('id_tipologia_segnalazione', $idTipologia)
-            ->where('id_plesso', $idPlesso)
+            ->when($punto !== null,
+                fn ($q) => $q->vicinoA((float) $punto['lat'], (float) $punto['lng']),
+                fn ($q) => $q->where('id_plesso', $idPlesso))
             ->where('data_segnalazione', '>=', now()->subDays($giorni));
 
         $candidati = $query->with(['stato', 'tipologia', 'allegati', 'adesioni'])
@@ -77,6 +83,32 @@ class DedupService
         return Segnalazione::aperte()
             ->visibileA($u)
             ->where('id_plesso', $idPlesso)
+            ->where('id_tipologia_segnalazione', $idTipologia)
+            ->when(! $ancheConPreventivo, fn ($q) => $q->whereDoesntHave('storicoStati',
+                fn ($s) => $s->where('id_stato_segnalazione', SegnalazioneStato::PREVENTIVO_IN_ATTESA->value)))
+            ->orderByRaw('CASE WHEN id_utente_segnalazione = ? THEN 0 ELSE 1 END', [$u->id])
+            ->orderByDesc('data_segnalazione')
+            ->orderByDesc('id_segnalazione')
+            ->first();
+    }
+
+    /**
+     * Fuori dagli edifici (1.0.33): l'aperta della stessa tipologia entro 30 m. Cercata su tutte, anche su
+     * quelle che chi segnala non vede (l'operaio vede solo le sue).
+     * `flag_riservata` non conta: nasce a 1 su tutte e riguarda solo le statistiche pubbliche.
+     * Con un immobile o impianto di UtenzePA (1.0.34) lo stesso oggetto è un doppione a ogni distanza e
+     * due oggetti diversi non lo sono mai (due lampioni vicini).
+     *
+     * @param  array{tipo: string, id: int}|null  $patrimonio
+     */
+    public function apertaVicina(User $u, float $lat, float $lng, int $idTipologia, bool $ancheConPreventivo = false, ?array $patrimonio = null): ?Segnalazione
+    {
+        return Segnalazione::aperte()
+            ->when($patrimonio === null,
+                fn ($q) => $q->vicinoA($lat, $lng),
+                fn ($q) => $q->where(fn ($o) => $o
+                    ->where(fn ($s) => $s->suUtenzePa($patrimonio['tipo'], $patrimonio['id']))
+                    ->orWhere(fn ($s) => $s->whereNull('utenzepa_id')->vicinoA($lat, $lng))))
             ->where('id_tipologia_segnalazione', $idTipologia)
             ->when(! $ancheConPreventivo, fn ($q) => $q->whereDoesntHave('storicoStati',
                 fn ($s) => $s->where('id_stato_segnalazione', SegnalazioneStato::PREVENTIVO_IN_ATTESA->value)))

@@ -73,7 +73,8 @@ class OperatoreAssegnatoNotification extends Notification implements ShouldQueue
         $mail = $this->baseMailMessage($this->oggettoSegnalazione($this->segnalazione, 'Assegnata a te'))
             ->line('Ti è stato assegnato un lavoro da ' . $this->attore->name . '.');
 
-        return $this->riepilogoSegnalazione($mail, $this->segnalazione, perChiLavora: true, nota: $this->nota)
+        return $this->riepilogoSegnalazione($mail, $this->segnalazione, perChiLavora: true, nota: $this->nota,
+            etichettaNota: $this->attore->hasRole('operaio') ? 'Nota di '.$this->attore->name : 'Nota del comune')
             ->action('Apri segnalazione', route('segnalazioni.show', $this->segnalazione->id_segnalazione))
             ->salutation('ProntoPA');
     }
@@ -81,11 +82,12 @@ class OperatoreAssegnatoNotification extends Notification implements ShouldQueue
     public function toTelegram(object $notifiable): array
     {
         return [
-            'text' => implode("\n", [
+            'text' => implode("\n", array_filter([
                 'Assegnata a te',
                 $this->rigaSegnalazione($this->segnalazione),
                 'Da: ' . $this->attore->name,
-            ]),
+                filled($this->nota) ? 'Nota: ' . \Illuminate\Support\Str::limit((string) $this->nota, 500) : null,
+            ])),
         ];
     }
 }

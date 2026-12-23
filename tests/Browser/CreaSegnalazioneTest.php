@@ -36,7 +36,9 @@ class CreaSegnalazioneTest extends DuskTestCase
             $browser->loginAs($admin)
                 ->visit('/segnalazioni/create')
                 ->assertSee('Nuova segnalazione')
-                ->assertSee('Via Roma 1')
+                // 1.0.33: chi lavora per il comune sceglie prima edificio o punto sulla mappa.
+                ->click('@dove-edificio')
+                ->waitForText('Via Roma 1')
                 ->press('Impianto Elettrico')
                 ->type('titolo', 'Lampione spento via Roma')
                 ->type('testo_segnalazione', 'Lampione spento in via Roma, test E2E Dusk.')

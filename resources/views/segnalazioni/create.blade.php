@@ -31,6 +31,22 @@
               x-data="{
                   istituto: @js($istitutoScelto ? (string) $istitutoScelto : ''),
                   sede: @js($sedeScelta ? (string) $sedeScelta : ''),
+                  {{-- Chi può segnalare in strada sceglie prima dove: edificio o punto sulla mappa (1.0.33). --}}
+                  dove: @js($puoFuoriSede ? old('dove', '') : 'edificio'),
+                  lat: @js(old('luogo_lat')),
+                  lng: @js(old('luogo_lng')),
+                  {{-- Immobile o impianto di UtenzePA (1.0.34) --}}
+                  patrimonio: @js(old('utenzepa_id') ? ['tipo' => old('utenzepa_tipo'), 'id' => old('utenzepa_id'), 'nome' => old('utenzepa_etichetta', 'Immobile o impianto scelto')] : null),
+                  trovati: null,
+                  esitoPatrimonio: '',
+                  scegliPatrimonio(p) {
+                      this.trovati = null;
+                      {{-- Una scuola o un'altra sede censita: si segnala sulla sede, come sempre. --}}
+                      if (p.sede) { this.dove = 'edificio'; this.istituto = p.sede.istituto; this.$nextTick(() => { this.sede = p.sede.id }); return; }
+                      this.patrimonio = p;
+                      this.esitoPatrimonio = p.lat === null ? 'Posizione non nota in UtenzePA: indica il punto sulla mappa.' : '';
+                      if (p.lat !== null) window.paPuntoLuogo?.(p.lat, p.lng, 'Posizione da UtenzePA: se serve trascina il segnaposto.');
+                  },
                   indirizzi: @js($indirizzi),
                   sediUniche: @js($sediUniche),
                   tipologiaId: @js(old('id_tipologia_segnalazione') ? (int) old('id_tipologia_segnalazione') : null),
@@ -43,8 +59,82 @@
               }"
               x-init="$watch('tipologiaId', () => { ignora = false; diversa = false; controllaSimili($data) });
                       $watch('sede', () => { ignora = false; diversa = false; controllaSimili($data) });
-                      controllaSimili($data)">
+                      $watch('dove', (v) => { ignora = false; diversa = false; controllaSimili($data); if (v === 'luogo') $nextTick(() => paMappaLuogo()); });
+                      $watch('lat', () => { ignora = false; diversa = false; controllaSimili($data) });
+                      $watch('lng', () => controllaSimili($data));
+                      $watch('patrimonio', () => { ignora = false; diversa = false; controllaSimili($data) });
+                      if (dove === 'luogo') $nextTick(() => paMappaLuogo());
+                      controllaSimili($data)"
+              x-on:luogo-scelto.window="lat = $event.detail.lat; lng = $event.detail.lng">
             @csrf
+
+            @if($puoFuoriSede)
+                {{-- 0. Edificio o punto sulla mappa --}}
+                <div role="group" aria-labelledby="dove-etichetta">
+                    <p id="dove-etichetta" class="m-0 block text-sm font-medium text-gray-700">Dov'è il problema? *</p>
+                    <input type="hidden" name="dove" :value="dove">
+                    <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        @foreach(['edificio' => ['fa-school', 'In un edificio', 'Scuola o altra sede in elenco'], 'luogo' => ['fa-road', 'In strada o altrove', $conUtenzePa ? 'Un punto sulla mappa, un impianto o un altro immobile' : 'Un punto sulla mappa']] as $valore => [$icona, $nome, $aiuto])
+                            <button type="button" dusk="dove-{{ $valore }}" @click="dove = '{{ $valore }}'"
+                                    :class="dove === '{{ $valore }}' ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-600' : 'border-gray-300 bg-white'" :aria-pressed="dove === '{{ $valore }}'"
+                                    class="flex items-center gap-3 rounded-lg border px-4 py-3 text-left">
+                                <span class="text-lg"><i class="fas {{ $icona }}" aria-hidden="true"></i></span>
+                                <span><span class="block font-semibold text-gray-900">{{ $nome }}</span><span class="block text-sm text-gray-600">{{ $aiuto }}</span></span>
+                            </button>
+                        @endforeach
+                    </div>
+                </div>
+
+                <div x-show="dove === 'luogo'" style="display: none" class="space-y-3">
+                    <input type="hidden" name="luogo_lat" :value="lat" :disabled="dove !== 'luogo'">
+                    <input type="hidden" name="luogo_lng" :value="lng" :disabled="dove !== 'luogo'">
+                    @if($conUtenzePa)
+                        <div>
+                            <x-input-label for="patrimonio-q" value="Immobile o impianto del comune (facoltativo)" />
+                            <input type="hidden" name="utenzepa_tipo" :value="patrimonio?.tipo" :disabled="dove !== 'luogo' || !patrimonio">
+                            <input type="hidden" name="utenzepa_id" :value="patrimonio?.id" :disabled="dove !== 'luogo' || !patrimonio">
+                            <input type="hidden" name="utenzepa_etichetta" :value="patrimonio?.nome" :disabled="dove !== 'luogo' || !patrimonio">
+                            <div x-show="patrimonio" style="display: none" class="mt-1 flex items-center justify-between gap-3 rounded-md border border-blue-600 bg-blue-50 px-3 py-2">
+                                <span class="font-medium text-gray-900" x-text="patrimonio?.nome"></span>
+                                <button type="button" class="shrink-0 text-sm font-semibold underline" @click="patrimonio = null; esitoPatrimonio = ''">Togli</button>
+                            </div>
+                            <div x-show="!patrimonio" class="mt-1 flex flex-col gap-2 sm:flex-row">
+                                <input id="patrimonio-q" type="text" maxlength="100" placeholder="Es. fontana, semaforo, cimitero"
+                                       @keydown.enter.prevent="cercaPatrimonio($data, $el.value)"
+                                       class="block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                                <x-pa.btn type="button" class="shrink-0" x-on:click="cercaPatrimonio($data, document.getElementById('patrimonio-q').value)">Cerca</x-pa.btn>
+                                <x-pa.btn type="button" class="shrink-0" x-show="lat && lng" x-on:click="cercaPatrimonio($data, '')">Vicino al punto</x-pa.btn>
+                            </div>
+                            <p class="m-0 mt-1 text-sm text-gray-600" role="status" x-text="esitoPatrimonio"></p>
+                            <ul x-show="trovati && !patrimonio" style="display: none" class="m-0 mt-1 max-h-72 list-none divide-y divide-gray-200 overflow-y-auto rounded-md border border-gray-300 p-0">
+                                <template x-for="p in trovati ?? []" :key="p.tipo + p.id">
+                                    <li><button type="button" class="w-full px-3 py-2 text-left hover:bg-gray-50" @click="scegliPatrimonio(p)">
+                                        <span class="block font-medium text-gray-900" x-text="p.nome"></span>
+                                        <span class="block text-sm text-gray-600" x-text="[p.sede ? 'Sede in elenco' : p.tipo_nome, p.indirizzo].filter(Boolean).join(' · ')"></span>
+                                    </button></li>
+                                </template>
+                            </ul>
+                            <x-input-error :messages="$errors->get('utenzepa_id')" class="mt-1" />
+                        </div>
+                    @endif
+                    <div>
+                        <x-input-label for="luogo" value="Via o punto di riferimento (facoltativo)" />
+                        <div class="mt-1 flex flex-col gap-2 sm:flex-row">
+                            <input id="luogo" name="luogo" type="text" maxlength="200" value="{{ old('luogo') }}" :disabled="dove !== 'luogo'"
+                                   placeholder="Es. Via Vestina 12, davanti al bar"
+                                   class="block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
+                            <x-pa.btn type="button" id="luogo-cerca" class="shrink-0">Cerca sulla mappa</x-pa.btn>
+                        </div>
+                        <x-input-error :messages="$errors->get('luogo')" class="mt-1" />
+                    </div>
+                    <x-pa.btn type="button" id="luogo-gps" variant="primary" size="lg" class="w-full sm:w-auto">Usa la mia posizione</x-pa.btn>
+                    <p id="luogo-esito" class="m-0 text-sm text-gray-600" role="status">Usa la tua posizione oppure tocca la mappa nel punto del problema.</p>
+                    <div id="mappa-luogo" class="h-72 w-full overflow-hidden rounded-md border border-gray-300"></div>
+                    <x-input-error :messages="$errors->get('luogo_lat')" />
+                </div>
+            @endif
+
+            <div x-show="dove === 'edificio'" class="space-y-6" @if($puoFuoriSede && old('dove') !== 'edificio') style="display: none" @endif>
 
             {{-- 1. Istituto, poi sede --}}
             @if($plessi->isEmpty())
@@ -60,7 +150,7 @@
                     @if($perIstituto->count() === 1)
                         <p class="mt-1 font-medium text-gray-900">{{ $plessi->first()->istituto?->descrizione }}</p>
                     @else
-                        <select id="istituto" x-model="istituto" @change="scegliIstituto()" required
+                        <select id="istituto" x-model="istituto" @change="scegliIstituto()" required :disabled="dove !== 'edificio'"
                                 class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500">
                             <option value="">— Scegli l'istituto —</option>
                             @foreach($perIstituto->sortBy(fn ($sedi) => $sedi->first()->istituto?->descrizione) as $idIstituto => $sedi)
@@ -80,13 +170,13 @@
                             @php $unica = $sedi->first(); @endphp
                             <div x-show="istituto == '{{ $idIstituto }}'" @if(! $attiva) style="display: none" @endif>
                                 <input type="hidden" name="id_plesso" value="{{ $unica->id_plesso }}" data-istituto="{{ $idIstituto }}"
-                                       :disabled="istituto != '{{ $idIstituto }}'" @if(! $attiva) disabled @endif>
+                                       :disabled="dove !== 'edificio' || istituto != '{{ $idIstituto }}'" @if(! $attiva) disabled @endif>
                                 <p class="mt-1 font-medium text-gray-900">{{ $unica->nome }}@if($unica->ordineScuola()) · {{ $unica->ordineScuola() }}@endif</p>
                             </div>
                             @continue
                         @endif
                         <select name="id_plesso" data-istituto="{{ $idIstituto }}" required
-                                x-model="sede" x-show="istituto == '{{ $idIstituto }}'" :disabled="istituto != '{{ $idIstituto }}'"
+                                x-model="sede" x-show="istituto == '{{ $idIstituto }}'" :disabled="dove !== 'edificio' || istituto != '{{ $idIstituto }}'"
                                 @if(! $attiva) disabled style="display: none" @endif
                                 aria-label="Sede"
                                 class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 @error('id_plesso') border-red-500 @enderror">
@@ -99,6 +189,7 @@
                     <p class="mt-1 text-sm text-gray-600" x-show="indirizzo()" x-text="indirizzo()"></p>
                 </div>
             @endif
+            </div>
             <x-input-error :messages="$errors->get('id_plesso')" class="-mt-4" />
 
             {{-- 2. Tipologia --}}
@@ -126,14 +217,14 @@
                 <div>
                     <p class="m-0 pa-sezione-titolo">Esiste già</p>
                     <h2 id="esistente-titolo" class="m-0 text-lg font-semibold text-[var(--ink)]">C'è già una segnalazione aperta per questo</h2>
-                    <p class="m-0 mt-1 text-sm text-[var(--slate-700)]">Stessa sede e stessa tipologia. Scrivi lì: l'ufficio la sta già seguendo e riceve subito il tuo messaggio.</p>
+                    <p class="m-0 mt-1 text-sm text-[var(--slate-700)]"><span x-text="dove === 'luogo' ? patrimonio ? 'Stesso immobile o impianto, stessa tipologia.' : 'Stessa tipologia, entro {{ \App\Models\Segnalazione::METRI_DOPPIONE }} metri da qui.' : 'Stessa sede e stessa tipologia.'"></span> Scrivi lì: l'ufficio la sta già seguendo e riceve subito il tuo messaggio.</p>
                     <x-input-error :messages="$errors->get('esistente')" class="mt-2" />
                 </div>
                 <template x-if="esistente">
                     <div class="rounded-lg border border-[var(--slate-200)] bg-white p-4">
                         <div class="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--slate-500)]">
                             <span><strong class="text-[var(--ink)]" x-text="'#' + esistente.id"></strong>
-                                <span x-text="' · aperta ' + esistente.aperta_da + (esistente.tua ? ' da te' : ' da un'altra persona della tua sede')"></span></span>
+                                <span x-text="' · aperta ' + esistente.aperta_da + (esistente.tua ? ' da te' : (dove === 'luogo' ? ' da un collega' : ' da un\'altra persona della tua sede'))"></span></span>
                             <x-pa.pill tono="slate"><span x-text="esistente.stato"></span></x-pa.pill>
                         </div>
                         <p class="m-0 mt-1 font-medium text-[var(--ink)]" x-text="esistente.titolo"></p>
@@ -233,12 +324,12 @@
                 <x-input-label for="testo_segnalazione" value="Descrizione del problema *" />
                 <textarea id="testo_segnalazione" name="testo_segnalazione" rows="5" maxlength="2000" required
                           class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 @error('testo_segnalazione') border-red-500 @enderror"
-                          placeholder="Cosa succede, dove esattamente (piano, aula, locale), da quando">{{ old('testo_segnalazione') }}</textarea>
+                          :placeholder="dove === 'luogo' ? 'Cosa succede, quanto è grande, se è pericoloso' : 'Cosa succede, dove esattamente (piano, aula, locale), da quando'">{{ old('testo_segnalazione') }}</textarea>
                 <x-input-error :messages="$errors->get('testo_segnalazione')" class="mt-1" />
             </div>
 
             {{-- 7. Dove (facoltativo) --}}
-            <div>
+            <div x-show="dove !== 'luogo'">
                 <x-input-label value="Dove si trova il problema" />
                 <div class="mt-2 flex flex-wrap gap-x-4 gap-y-2">
                     @foreach([0 => 'Non so', 1 => 'Interno edificio', 2 => 'Esterno', 3 => 'Impianto', 4 => 'Area verde'] as $val => $label)
@@ -264,6 +355,14 @@
                 <x-input-error :messages="$errors->get('allegati.*')" class="mt-1" />
             </div>
 
+            @if(auth()->user()->hasRole('operaio'))
+                <label class="flex cursor-pointer items-start gap-3 rounded-md border border-gray-300 px-4 py-3">
+                    <input type="checkbox" name="me_ne_occupo" value="1" @checked(old('me_ne_occupo')) class="mt-1 rounded text-blue-600 focus:ring-blue-500">
+                    <span><span class="block font-semibold text-gray-900">Me ne occupo io</span>
+                        <span class="block text-sm text-gray-600">Il lavoro è subito tuo. Senza la spunta decide l'ufficio a chi affidarlo.</span></span>
+                </label>
+            @endif
+
             {{-- 9. Avviso 112 e invio --}}
             <p class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
                 Per pericoli immediati (incendio, fuga di gas, crolli) chiama il 112: il comune interviene in orario d'ufficio.
@@ -280,17 +379,111 @@
         </form>
     </div>
 
+    @if($puoFuoriSede)
+        @push('head')
+            <link rel="stylesheet" href="{{ asset('build/vendor/leaflet/leaflet.css') }}?v={{ config('app.version') }}" />
+        @endpush
+        @push('scripts')
+            <script src="{{ asset('build/vendor/leaflet/leaflet.js') }}?v={{ config('app.version') }}"></script>
+            @include('partials.strati-mappa')
+            <script>
+            // Punto fuori dagli edifici: GPS, tocco sulla mappa o ricerca dell'indirizzo (dal server).
+            let _mappaLuogo = null;
+            function paMappaLuogo() {
+                if (_mappaLuogo) { _mappaLuogo.invalidateSize(); return; }
+                const esito = document.getElementById('luogo-esito');
+                const mappa = _mappaLuogo = L.map('mappa-luogo', { scrollWheelZoom: false }).setView([
+                    {{ (float) \App\Models\Impostazione::get('osm_lat', 42.5098) }},
+                    {{ (float) \App\Models\Impostazione::get('osm_lng', 14.1443) }}
+                ], {{ (int) \App\Models\Impostazione::get('osm_zoom', 13) }});
+                paStratiMappa(mappa);
+                let segnaposto = null;
+                const metti = (lat, lng, testo, avvicina = false) => {
+                    if (!segnaposto) {
+                        segnaposto = L.marker([lat, lng], { draggable: true }).addTo(mappa);
+                        segnaposto.on('dragend', () => { const p = segnaposto.getLatLng(); metti(p.lat, p.lng, 'Punto spostato.'); });
+                    } else {
+                        segnaposto.setLatLng([lat, lng]);
+                    }
+                    if (avvicina) mappa.setView([lat, lng], 18);
+                    esito.textContent = testo;
+                    window.dispatchEvent(new CustomEvent('luogo-scelto', { detail: { lat: Number(lat).toFixed(7), lng: Number(lng).toFixed(7) } }));
+                };
+                window.paPuntoLuogo = (lat, lng, testo) => metti(lat, lng, testo, true);
+                const lat0 = parseFloat(@js(old('luogo_lat'))), lng0 = parseFloat(@js(old('luogo_lng')));
+                if (Number.isFinite(lat0) && Number.isFinite(lng0)) metti(lat0, lng0, 'Punto già indicato: trascinalo per correggerlo.', true);
+                mappa.on('click', (e) => metti(e.latlng.lat, e.latlng.lng, 'Punto indicato: trascinalo per correggerlo.'));
+
+                document.getElementById('luogo-gps').addEventListener('click', () => {
+                    if (!navigator.geolocation) { esito.textContent = 'Posizione non disponibile: tocca la mappa.'; return; }
+                    esito.textContent = 'Cerco la tua posizione…';
+                    navigator.geolocation.getCurrentPosition(
+                        (p) => {
+                            const metri = Math.round(p.coords.accuracy);
+                            metti(p.coords.latitude, p.coords.longitude, 'Posizione trovata (precisione circa ' + metri + ' m): '
+                                + (metri > 30 ? 'è poco precisa, trascina il segnaposto nel punto giusto.' : 'se serve trascina il segnaposto.'), true);
+                        },
+                        (e) => { esito.textContent = e.code === 1
+                            ? 'Il telefono non dà il permesso di usare la posizione: tocca la mappa nel punto del problema.'
+                            : 'Posizione non trovata: riprova o tocca la mappa.'; },
+                        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+                    );
+                });
+
+                const cerca = async () => {
+                    const q = document.getElementById('luogo').value.trim();
+                    if (!q) { esito.textContent = 'Scrivi una via da cercare.'; return; }
+                    esito.textContent = 'Cerco…';
+                    try {
+                        const r = await fetch(@js(route('segnalazioni.cerca-luogo')) + '?' + new URLSearchParams({ q }), { headers: { 'Accept': 'application/json' } });
+                        const dati = await r.json();
+                        if (!r.ok) { esito.textContent = dati.message || 'Indirizzo non trovato.'; return; }
+                        metti(dati.lat, dati.lng, 'Trovato: controlla il segnaposto e trascinalo nel punto esatto.', true);
+                    } catch (e) {
+                        esito.textContent = 'Ricerca non riuscita: tocca la mappa.';
+                    }
+                };
+                document.getElementById('luogo-cerca').addEventListener('click', cerca);
+                document.getElementById('luogo').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); cerca(); } });
+            }
+            </script>
+        @endpush
+    @endif
+
     @push('scripts')
         <script>
+        async function cercaPatrimonio(data, q) {
+            const params = new URLSearchParams();
+            if (q.trim()) params.set('q', q.trim());
+            if (data.lat && data.lng) { params.set('lat', data.lat); params.set('lng', data.lng); }
+            if (!params.toString()) { data.esitoPatrimonio = 'Scrivi cosa cercare, oppure indica prima il punto.'; return; }
+            data.esitoPatrimonio = 'Cerco…';
+            data.trovati = null;
+            try {
+                const r = await fetch('{{ route('segnalazioni.cerca-patrimonio') }}?' + params, { headers: { 'Accept': 'application/json' } });
+                const dati = await r.json();
+                if (!r.ok) { data.esitoPatrimonio = dati.message || 'Ricerca non riuscita.'; return; }
+                data.trovati = dati.length ? dati : null;
+                data.esitoPatrimonio = dati.length ? '' : 'Nessun immobile o impianto trovato.';
+            } catch (e) {
+                data.esitoPatrimonio = 'Ricerca non riuscita: indica il punto sulla mappa.';
+            }
+        }
+
         async function controllaSimili(data) {
-            if (!data.tipologiaId || !data.sede) { data.simili = []; data.esistente = null; return; }
-            const params = new URLSearchParams({ id_tipologia_segnalazione: data.tipologiaId, id_plesso: data.sede });
+            const strada = data.dove === 'luogo';
+            if (!data.tipologiaId || (strada ? !(data.lat && data.lng) : data.dove !== 'edificio' || !data.sede)) { data.simili = []; data.esistente = null; return; }
+            const params = new URLSearchParams(strada
+                ? { id_tipologia_segnalazione: data.tipologiaId, luogo_lat: data.lat, luogo_lng: data.lng,
+                    ...(data.patrimonio ? { utenzepa_tipo: data.patrimonio.tipo, utenzepa_id: data.patrimonio.id } : {}) }
+                : { id_tipologia_segnalazione: data.tipologiaId, id_plesso: data.sede });
             try {
                 const es = await fetch('{{ route('segnalazioni.esistente') }}?' + params, { headers: { 'Accept': 'application/json' } });
                 data.esistente = es.ok ? (await es.json()).esistente : null;
             } catch (e) {
                 data.esistente = null;
             }
+            if (strada) { data.simili = []; return; }
             try {
                 const res = await fetch('{{ route('segnalazioni.simili') }}?' + params, { headers: { 'Accept': 'application/json' } });
                 data.simili = res.ok ? await res.json() : [];

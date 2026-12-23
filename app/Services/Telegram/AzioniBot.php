@@ -11,6 +11,7 @@ use App\Models\Squadra;
 use App\Models\User;
 use App\Services\SegnalazioneWorkflowService;
 use App\Services\Segnalazioni\FineLavoriService;
+use App\Services\Segnalazioni\PassaCollega;
 use App\Services\Segnalazioni\SmistaSquadra;
 use App\Services\Segnalazioni\Sollecito;
 use App\Services\TelegramBotService;
@@ -96,6 +97,9 @@ class AzioniBot
         if (app(SmistaSquadra::class)->squadraDiCapo($s, $user) !== null) {
             $pulsanti[] = $this->tasto('👥 Smista', "smi:$id");
         }
+        if (Gate::forUser($user)->allows('passa', $s)) {
+            $pulsanti[] = $this->tasto('🤝 Passa a un collega', "pas:$id:0");
+        }
         if ($disponibili->has('rifiuta_preventivo')) {
             $pulsanti[] = $this->tasto('👎 Rifiuta preventivo', "txt:$id:rp");
         }
@@ -135,7 +139,7 @@ class AzioniBot
         if (preg_match('/^(me|asg|si|sol|chi|chn|smi):(\d+)$/', $dati, $m) === 1
             || preg_match('/^(asl|ass):(\d+):([osd]):(\d+)$/', $dati, $m) === 1
             || preg_match('/^(sim):(\d+):([a-z_]+)$/', $dati, $m) === 1
-            || preg_match('/^(sms):(\d+):(\d+)$/', $dati, $m) === 1
+            || preg_match('/^(sms|pas|psc):(\d+):(\d+)$/', $dati, $m) === 1
             || preg_match('/^(txt):(\d+):(nota|fl|rim|rp|prev|foto)$/', $dati, $m) === 1) {
             $s = Segnalazione::visibileA($user)->with('stato')->find((int) $m[2]);
             if (! $s) {
@@ -156,6 +160,8 @@ class AzioniBot
                     'chn' => $this->chiudi($s, $user, ''),
                     'smi' => $this->menuSmista($s, $user),
                     'sms' => $this->smista($s, $user, (int) $m[3]),
+                    'pas' => $this->elencoColleghi($s, $user, (int) $m[3]),
+                    'psc' => $this->passa($s, $user, (int) $m[3]),
                 };
             } catch (ValidationException $e) {
                 return ['risposta' => Str::limit((string) collect($e->errors())->flatten()->first(), 190), 'apri' => null];
@@ -474,6 +480,39 @@ class AzioniBot
         $servizio->smista($s, $squadra, $user, $idMembro);
 
         return ['risposta' => '👥 Lavoro passato.', 'apri' => $s->id_segnalazione];
+    }
+
+    /** 1.0.33: colleghi a cui passare il lavoro, a pagine. @return array{risposta: string, apri: ?int} */
+    private function elencoColleghi(Segnalazione $s, User $user, int $da): array
+    {
+        if (Gate::forUser($user)->denies('passa', $s)) {
+            return ['risposta' => 'Non puoi passare questo lavoro.', 'apri' => null];
+        }
+        $id = $s->id_segnalazione;
+        $colleghi = app(PassaCollega::class)->colleghi($s, $user);
+        $pagina = $colleghi->slice($da, self::PER_PAGINA);
+        if ($pagina->isEmpty()) {
+            return ['risposta' => 'Nessun collega disponibile.', 'apri' => null];
+        }
+        $righe = $pagina->map(fn (User $u) => [$this->tasto(Str::limit((string) $u->name, 60), "psc:$id:{$u->id}")])->values()->all();
+        if ($colleghi->count() > $da + self::PER_PAGINA) {
+            $righe[] = [$this->tasto('Altri ▶', "pas:$id:".($da + self::PER_PAGINA))];
+        }
+        $righe[] = [$this->tasto('⬅️ Torna a #'.$id, "apri:$id")];
+        $this->telegram->sendMessage($user->telegram_chat_id, 'A chi passi #'.$id.'? Il collega viene avvisato subito.', $righe);
+
+        return ['risposta' => '', 'apri' => null];
+    }
+
+    /** @return array{risposta: string, apri: ?int} */
+    private function passa(Segnalazione $s, User $user, int $idCollega): array
+    {
+        if (Gate::forUser($user)->denies('passa', $s)) {
+            return ['risposta' => 'Non puoi passare questo lavoro.', 'apri' => null];
+        }
+        $collega = app(PassaCollega::class)->passa($s, $user, $idCollega);
+
+        return ['risposta' => '🤝 #'.$s->id_segnalazione.' passata a '.Str::limit((string) $collega->name, 60).'.', 'apri' => null];
     }
 
     /** @return array{risposta: string, apri: ?int} */

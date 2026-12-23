@@ -94,6 +94,13 @@ class GestioneController extends Controller
             ]);
 
         $filtri = $this->parametriFiltro($request);
+        $nomePatrimonio = null;
+        if ($patrimonio = self::patrimonio($request)) {
+            [$tipo, $id] = $patrimonio;
+            $nomePatrimonio = Segnalazione::where('utenzepa_tipo', $tipo)->where('utenzepa_id', $id)->value('utenzepa_nome')
+                ?? ($tipo === 'asset' ? Plesso::where('utenzepa_id', $id)->value('utenzepa_nome') : null)
+                ?? \App\Services\UtenzePa\UtenzePa::TIPI[$tipo]." {$id} di UtenzePA";
+        }
 
         // Pannelli delle azioni multiple: stessi elenchi del pannello Assegna della scheda.
         $operatoriAssegnabili = User::assegnabili()->orderBy('name')->get();
@@ -107,7 +114,7 @@ class GestioneController extends Controller
             'q', 'idTipologia',
             'idOperatore', 'dataDa', 'dataA', 'livelloPriorita',
             'ordine', 'filtro', 'tipologie', 'operatori', 'gruppo', 'righe',
-            'azioniRapidePerSegnalazione', 'filtri', 'operatoriAssegnabili', 'squadre', 'appaltiValidi'
+            'azioniRapidePerSegnalazione', 'filtri', 'operatoriAssegnabili', 'squadre', 'appaltiValidi', 'nomePatrimonio'
         ));
     }
 
@@ -132,7 +139,7 @@ class GestioneController extends Controller
                     $s->id_segnalazione,
                     $s->data_segnalazione?->format('d/m/Y'),
                     $s->tipologia?->descrizione,
-                    $s->plesso?->nome,
+                    $s->doveLeggibile(nomeOriginale: true),
                     $s->statoEnum()->label(),
                     $s->operatore?->name,
                     $s->label_priorita,
@@ -183,7 +190,7 @@ class GestioneController extends Controller
             // Un mazzo di fogli per chi va sul posto: per nome di chi lavora, poi per sede.
             $segnalazioni = $segnalazioni->sortBy([
                 fn ($a, $b) => self::chiLavora($a) <=> self::chiLavora($b),
-                fn ($a, $b) => strcasecmp((string) $a->plesso?->nome, (string) $b->plesso?->nome),
+                fn ($a, $b) => strcasecmp((string) $a->doveLeggibile(), (string) $b->doveLeggibile()),
                 fn ($a, $b) => $a->id_segnalazione <=> $b->id_segnalazione,
             ])->values();
         }
@@ -248,6 +255,9 @@ class GestioneController extends Controller
             if ($request->filled($parametro)) {
                 $base->where($colonna, $request->get($parametro));
             }
+        }
+        if ($patrimonio = self::patrimonio($request)) {
+            $base->suUtenzePa(...$patrimonio);
         }
         if ($request->filled('data_da')) {
             $base->whereDate('data_segnalazione', '>=', $request->get('data_da'));
@@ -409,8 +419,19 @@ class GestioneController extends Controller
     {
         return array_filter($request->only([
             'tab', 'q', 'id_tipologia', 'id_operatore',
-            'data_da', 'data_a', 'livello_priorita', 'ordine', 'filtro', 'gruppo',
+            'data_da', 'data_a', 'livello_priorita', 'ordine', 'filtro', 'gruppo', 'patrimonio',
         ]), fn ($v) => $v !== null && $v !== '');
+    }
+
+    /**
+     * Filtro `patrimonio=asset-12`: il link che UtenzePA mostra nelle sue schede (1.0.34).
+     *
+     * @return array{0: string, 1: int}|null
+     */
+    public static function patrimonio(Request $request): ?array
+    {
+        return is_string($v = $request->query('patrimonio')) && preg_match('/^(asset|plant)-(\d{1,9})$/', $v, $m) === 1
+            ? [$m[1], (int) $m[2]] : null;
     }
 
     /**

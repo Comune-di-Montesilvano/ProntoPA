@@ -28,6 +28,8 @@
         @if($segnalazione->plesso)
             <i class="fas fa-school" aria-hidden="true"></i>
             {{ $segnalazione->plesso->nomeLeggibile() }}@if($segnalazione->plesso->indirizzo) · {{ $segnalazione->plesso->indirizzo }}@endif
+        @elseif($segnalazione->isFuoriSede())
+            <i class="fas fa-road" aria-hidden="true"></i> {{ $segnalazione->luogoLeggibile() }}
         @else
             Senza sede
         @endif

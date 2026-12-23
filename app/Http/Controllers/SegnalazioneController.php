@@ -90,7 +90,10 @@ class SegnalazioneController extends Controller
             ->groupBy(fn (SlaConfigurazione $r) => (int) $r->id_tipologia_segnalazione)
             ->map(fn ($regole) => $regole->mapWithKeys(fn (SlaConfigurazione $r) => [$r->livello_priorita => $r->descrizioneTempo()]));
 
-        return view('segnalazioni.create', compact('tipologie', 'plessi', 'tempiPrevisti'));
+        $puoFuoriSede = $user->can('createFuoriSede', Segnalazione::class);
+        $conUtenzePa = $puoFuoriSede && app(\App\Services\UtenzePa\UtenzePa::class)->configurato();
+
+        return view('segnalazioni.create', compact('tipologie', 'plessi', 'tempiPrevisti', 'puoFuoriSede', 'conUtenzePa'));
     }
 
     // ── Salva nuova segnalazione ───────────────────────────────────────────────
@@ -104,13 +107,24 @@ class SegnalazioneController extends Controller
         );
 
         // 1.0.0: la sede è obbligatoria per tutti (scuola: sedi delle deleghe; enti attivi).
-        $regolePlesso = ['required', 'integer', Rule::in(SediSegnalabili::per($request->user())->pluck('id_plesso')->all())];
+        // 1.0.33: gestori, supervisori e operai possono indicare invece un punto sulla mappa.
+        $fuoriSede = $request->input('dove') === 'luogo' && $request->user()->can('createFuoriSede', Segnalazione::class);
+        $regoleLuogo = $fuoriSede
+            ? [
+                'luogo_lat' => ['required', 'numeric', 'between:-90,90'],
+                'luogo_lng' => ['required', 'numeric', 'between:-180,180'],
+                'luogo'     => ['nullable', 'string', 'max:200'],
+                // 1.0.34: immobile o impianto di UtenzePA, facoltativo.
+                'utenzepa_tipo' => ['nullable', 'required_with:utenzepa_id', Rule::in(array_keys(\App\Services\UtenzePa\UtenzePa::TIPI))],
+                'utenzepa_id'   => ['nullable', 'required_with:utenzepa_tipo', 'integer', 'min:1'],
+            ]
+            : ['id_plesso' => ['required', 'integer', Rule::in(SediSegnalabili::per($request->user())->pluck('id_plesso')->all())]];
 
         $data = $request->validate([
             'id_tipologia_segnalazione' => ['required', 'integer', Rule::exists('tipologie_segnalazioni', 'id_tipologia_segnalazione')->where('attiva', true)],
             'titolo'                    => ['required', 'string', 'max:100'],
             'testo_segnalazione'        => ['required', 'string', 'max:2000'],
-            'id_plesso'                 => $regolePlesso,
+            ...$regoleLuogo,
             'livello_priorita'          => ['nullable', 'integer', 'between:1,4'],
             'ubicazione_tipo'           => ['nullable', 'integer', 'between:0,4'],
             // 1.0.15: le scuole allegano sempre almeno una foto del guasto (il comune no: segnala anche da telefono).
@@ -123,6 +137,8 @@ class SegnalazioneController extends Controller
         ], [
             'id_plesso.required'           => 'Scegli la sede.',
             'id_plesso.in'                 => 'Scegli una delle sedi in elenco.',
+            'luogo_lat.*'                  => 'Indica il punto sulla mappa.',
+            'luogo_lng.*'                  => 'Indica il punto sulla mappa.',
             'id_tipologia_segnalazione.required' => 'Scegli la tipologia.',
             'id_tipologia_segnalazione.exists'   => 'Scegli una delle tipologie in elenco.',
             'titolo.required'              => 'Scrivi un titolo breve.',
@@ -132,16 +148,31 @@ class SegnalazioneController extends Controller
 
         $user = auth()->user();
 
+        // Il nome viene sempre da UtenzePA, mai dal browser.
+        $patrimonio = null;
+        if ($fuoriSede && filled($data['utenzepa_id'] ?? null)) {
+            $trovato = app(\App\Services\UtenzePa\UtenzePa::class)->trova((string) $data['utenzepa_tipo'], (int) $data['utenzepa_id']);
+            if ($trovato === null) {
+                throw ValidationException::withMessages(['utenzepa_id' => 'UtenzePA non conferma questo immobile o impianto: riprova, oppure toglilo e indica solo il punto.']);
+            }
+            $patrimonio = ['tipo' => $trovato['tipo'], 'id' => $trovato['id']];
+            $data['utenzepa_nome'] = $trovato['nome'];
+            $data['luogo'] = filled($data['luogo'] ?? null) ? $data['luogo'] : ($trovato['indirizzo'] === null ? null : mb_substr($trovato['indirizzo'], 0, 200));
+        }
+
         // Già aperta per la stessa sede e tipologia: prima si propone di scrivere lì (1.0.2).
         // Chi ha un problema diverso lo dichiara con `diversa_da`; la nuova resta collegata.
-        $esistente = $this->dedup->apertaPerSedeETipologia($user, (int) $data['id_plesso'], (int) $data['id_tipologia_segnalazione']);
+        $idTipologia = (int) $data['id_tipologia_segnalazione'];
+        $cerca = fn (bool $ancheConPreventivo): ?Segnalazione => $fuoriSede
+            ? $this->dedup->apertaVicina($user, (float) $data['luogo_lat'], (float) $data['luogo_lng'], $idTipologia, $ancheConPreventivo, $patrimonio)
+            : $this->dedup->apertaPerSedeETipologia($user, (int) $data['id_plesso'], $idTipologia, $ancheConPreventivo);
+        $esistente = $cerca(false);
         if ($esistente !== null && (int) $request->input('diversa_da') !== $esistente->id_segnalazione) {
             throw ValidationException::withMessages([
-                'esistente' => "C'è già la segnalazione #{$esistente->id_segnalazione} aperta per questa sede e tipologia.",
+                'esistente' => "C'è già la segnalazione #{$esistente->id_segnalazione} aperta per ".($fuoriSede ? 'questo punto (entro '.Segnalazione::METRI_DOPPIONE.' metri)' : 'questa sede').' e tipologia.',
             ]);
         }
-        $collegata = $esistente
-            ?? $this->dedup->apertaPerSedeETipologia($user, (int) $data['id_plesso'], (int) $data['id_tipologia_segnalazione'], ancheConPreventivo: true);
+        $collegata = $esistente ?? $cerca(true);
         if ($collegata !== null) {
             $data['id_segnalazione_correlata'] = $collegata->id_segnalazione;
         }
@@ -152,14 +183,18 @@ class SegnalazioneController extends Controller
                 'id_utente_segnalazione' => $user->id,
                 'id_stato_segnalazione'  => SegnalazioneStato::NUOVA->value,
                 'livello_priorita'       => $data['livello_priorita'] ?? 2,
-                'ubicazione_tipo'        => $data['ubicazione_tipo'] ?? 0,
-            ]
+                'ubicazione_tipo'        => $fuoriSede ? 0 : ($data['ubicazione_tipo'] ?? 0),
+            ] + ($fuoriSede ? ['id_plesso' => 0] : [])
         ));
 
         // Calcola scadenza SLA se configurata
         $scadenzaSla = $this->sla->calcolaScadenza($segnalazione);
         if ($scadenzaSla) {
             $segnalazione->update(['data_scadenza_sla' => $scadenzaSla]);
+        }
+
+        if ($fuoriSede && blank($segnalazione->luogo)) {
+            \App\Jobs\TrovaIndirizzoLuogo::dispatch($segnalazione->id_segnalazione);
         }
 
         // Allegati opzionali
@@ -191,6 +226,17 @@ class SegnalazioneController extends Controller
             }
             SuggerisciTriageSegnalazione::dispatch($segnalazione->id_segnalazione);
             CalcolaEmbeddingSegnalazione::dispatch($segnalazione->id_segnalazione);
+        }
+
+        // 1.0.33: l'operaio resta sulla scheda, col lavoro già suo se ha scelto «Me ne occupo io».
+        if (LetturaScheda::per($user) === 'lavoro' && $user->hasRole('operaio')) {
+            $suo = $request->boolean('me_ne_occupo');
+            if ($suo) {
+                $this->workflow->affidaAChiSegnala($segnalazione->refresh(), $user);
+            }
+
+            return redirect()->route('segnalazioni.show', $segnalazione->id_segnalazione)
+                ->with('success', $suo ? 'Segnalazione aperta: il lavoro è tuo.' : 'Segnalazione inviata al comune.');
         }
 
         return redirect()->route('segnalazioni.index')
@@ -266,10 +312,13 @@ class SegnalazioneController extends Controller
         }
 
         $indietro = $this->indietro($segnalazione);
+        $colleghi = $utente->can('passa', $segnalazione)
+            ? app(\App\Services\Segnalazioni\PassaCollega::class)->colleghi($segnalazione, $utente)
+            : collect();
 
         return view('segnalazioni.show', compact(
             'segnalazione', 'lettura', 'prossimoPasso', 'attivita', 'storia', 'cronogramma', 'fatti', 'azioniDisponibili',
-            'operatori', 'squadre', 'appaltiValidi', 'fotoPrima', 'fotoDopo', 'indietro',
+            'operatori', 'squadre', 'appaltiValidi', 'fotoPrima', 'fotoDopo', 'indietro', 'colleghi',
         ));
     }
 
@@ -405,6 +454,59 @@ class SegnalazioneController extends Controller
 
         return redirect()->route('dashboard')
             ->with('success', "Segnalazione #{$segnalazione->id_segnalazione} rimandata al comune.");
+    }
+
+    /** 1.0.33: l'operaio passa il lavoro a un collega. */
+    public function passa(Request $request, Segnalazione $segnalazione, \App\Services\Segnalazioni\PassaCollega $servizio): RedirectResponse
+    {
+        $this->authorize('passa', $segnalazione);
+
+        $data = $request->validate([
+            'id_collega' => ['required', 'integer'],
+            'nota' => ['nullable', 'string', 'max:2000'],
+        ], ['id_collega.required' => 'Scegli il collega.']);
+
+        $collega = $servizio->passa($segnalazione, $request->user(), (int) $data['id_collega'], $data['nota'] ?? null);
+
+        return redirect()->route('dashboard')
+            ->with('success', "Lavoro #{$segnalazione->id_segnalazione} passato a {$collega->name}.");
+    }
+
+    /** Indirizzo → punto per il form (1.0.33): la ricerca parte dal server, mai dal browser. */
+    public function cercaLuogo(Request $request, \App\Services\Sedi\Geocoding $geocoding): JsonResponse
+    {
+        $this->authorize('createFuoriSede', Segnalazione::class);
+        $data = $request->validate(['q' => ['required', 'string', 'max:200']]);
+
+        $punto = $geocoding->cerca($data['q']);
+
+        return $punto === null
+            ? response()->json(['message' => 'Indirizzo non trovato.'], 404)
+            : response()->json($punto);
+    }
+
+    /** Immobili e impianti di UtenzePA per testo o vicini al punto (1.0.34). Le sedi abbinate tornano col loro id. */
+    public function cercaPatrimonio(Request $request, \App\Services\UtenzePa\UtenzePa $utenzePa): JsonResponse
+    {
+        $this->authorize('createFuoriSede', Segnalazione::class);
+        $data = $request->validate([
+            'q' => ['required_without:lat', 'nullable', 'string', 'max:100'],
+            'lat' => ['nullable', 'required_with:lng', 'numeric', 'between:-90,90'],
+            'lng' => ['nullable', 'required_with:lat', 'numeric', 'between:-180,180'],
+        ]);
+
+        $trovati = $utenzePa->cerca($data + ['limit' => 15]);
+        if ($trovati === null) {
+            return response()->json(['message' => 'UtenzePA non risponde: indica il punto sulla mappa.'], 503);
+        }
+        $sedi = SediSegnalabili::per($request->user())->whereNotNull('utenzepa_id')->groupBy('utenzepa_id');
+
+        return response()->json(array_map(fn (array $l) => $l + [
+            'tipo_nome' => $l['genere'] ?? \App\Services\UtenzePa\UtenzePa::TIPI[$l['tipo']],
+            'sede' => $l['tipo'] === 'asset' && $sedi->has($l['id'])
+                ? ['id' => (string) $sedi[$l['id']]->first()->id_plesso, 'istituto' => (string) $sedi[$l['id']]->first()->id_istituto]
+                : null,
+        ], $trovati));
     }
 
     public function chiediInformazioni(Request $request, Segnalazione $segnalazione): RedirectResponse
@@ -878,11 +980,21 @@ class SegnalazioneController extends Controller
     {
         $data = $request->validate([
             'id_tipologia_segnalazione' => ['required', 'integer'],
-            'id_plesso'                 => ['required', 'integer'],
+            'id_plesso'                 => ['required_without:luogo_lat', 'integer'],
+            'luogo_lat'                 => ['nullable', 'required_with:luogo_lng', 'numeric', 'between:-90,90'],
+            'luogo_lng'                 => ['nullable', 'required_with:luogo_lat', 'numeric', 'between:-180,180'],
+            'utenzepa_tipo'             => ['nullable', 'required_with:utenzepa_id', Rule::in(array_keys(\App\Services\UtenzePa\UtenzePa::TIPI))],
+            'utenzepa_id'               => ['nullable', 'required_with:utenzepa_tipo', 'integer', 'min:1'],
         ]);
         $user = $request->user();
 
-        $s = $this->dedup->apertaPerSedeETipologia($user, (int) $data['id_plesso'], (int) $data['id_tipologia_segnalazione']);
+        if (isset($data['luogo_lat'])) {
+            $this->authorize('createFuoriSede', Segnalazione::class);
+            $s = $this->dedup->apertaVicina($user, (float) $data['luogo_lat'], (float) $data['luogo_lng'], (int) $data['id_tipologia_segnalazione'],
+                patrimonio: isset($data['utenzepa_id']) ? ['tipo' => (string) $data['utenzepa_tipo'], 'id' => (int) $data['utenzepa_id']] : null);
+        } else {
+            $s = $this->dedup->apertaPerSedeETipologia($user, (int) $data['id_plesso'], (int) $data['id_tipologia_segnalazione']);
+        }
         if ($s === null) {
             return response()->json(['esistente' => null]);
         }
@@ -941,6 +1053,7 @@ class SegnalazioneController extends Controller
                 $segnalazione->testo_segnalazione,
                 9,
                 soloSeAttivo: false,
+                punto: $segnalazione->isFuoriSede() ? $segnalazione->posizione() : null,
             );
             // I simili sono cercati su tutte le aperte: si propone solo ciò che chi accorpa può vedere.
             $visibili = Segnalazione::visibileA($request->user())
@@ -977,6 +1090,8 @@ class SegnalazioneController extends Controller
                 ->where('data_chiusura', '>=', now()->subMonths(24));
             if ($segnalazione->id_plesso) {
                 $query->where('id_plesso', $segnalazione->id_plesso);
+            } elseif ($segnalazione->isFuoriSede()) {
+                $query->vicinoA((float) $segnalazione->luogo_lat, (float) $segnalazione->luogo_lng);
             }
         } else {
             $query->where(fn ($w) => ctype_digit($q)
@@ -999,7 +1114,7 @@ class SegnalazioneController extends Controller
             ->map(fn (Segnalazione $s) => [
                 'id'     => $s->id_segnalazione,
                 'titolo' => $s->titoloLeggibile(80),
-                'sede'   => $s->plesso?->etichetta(),
+                'sede'   => $s->isFuoriSede() ? $s->luogoLeggibile() : $s->plesso?->etichetta(),
                 'stato'  => $s->statoEnum()->etichetta(),
                 'data'   => $s->data_segnalazione?->format('d/m/Y'),
             ])

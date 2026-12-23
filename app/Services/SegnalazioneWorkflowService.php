@@ -106,6 +106,13 @@ class SegnalazioneWorkflowService
         $this->esegui($segnalazione, Azione::where('codice', 'chiudi')->firstOrFail(), $autore, [], controllaCompetenza: false);
     }
 
+    /** 1.0.33: l'operaio che ha appena segnalato fa lui il lavoro («Me ne occupo io»). */
+    public function affidaAChiSegnala(Segnalazione $segnalazione, User $operaio): void
+    {
+        $this->esegui($segnalazione, Azione::where('codice', 'assegna_operatore')->firstOrFail(), $operaio,
+            ['id_operatore' => $operaio->id], controllaCompetenza: false);
+    }
+
     /** @param  array<string, mixed>  $params */
     private function esegui(Segnalazione $segnalazione, Azione $azione, User $user, array $params, bool $controllaCompetenza): void
     {

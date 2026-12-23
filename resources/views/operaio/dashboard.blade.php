@@ -1,12 +1,13 @@
 <x-app-layout>
     <x-slot name="header">I miei lavori</x-slot>
     <x-slot name="actions">
+        <x-pa.btn variant="primary" :href="route('segnalazioni.create')">Nuova segnalazione</x-pa.btn>
         <x-pa.btn :href="route('operaio.statistiche')">Statistiche</x-pa.btn>
     </x-slot>
 
     @php
         $caposquadra = auth()->user()->isCaposquadra();
-        $viste = ['assegnate' => 'Assegnate'] + ($caposquadra ? ['squadra' => 'Squadra'] : []) + ['chiuse' => 'Chiuse ultimo mese'];
+        $viste = ['assegnate' => 'Assegnate'] + ($caposquadra ? ['squadra' => 'Squadra'] : []) + ['segnalate' => 'Segnalate da me', 'chiuse' => 'Chiuse ultimo mese'];
         $membri = $tab === 'squadra'
             ? auth()->user()->squadreGuidate()->where('attiva', true)->with('membri')->get()->flatMap->membri->unique('id')
             : collect();
@@ -44,7 +45,7 @@
         <div class="pa-card overflow-hidden">
             @if($segnalazioni->isEmpty())
                 <p class="m-0 p-10 text-center text-sm text-[var(--slate-500)]">
-                    {{ match ($tab) { 'chiuse' => "Nessun lavoro chiuso nell'ultimo mese.", 'squadra' => 'Nessun lavoro della squadra.', default => 'Nessun lavoro assegnato.' } }}
+                    {{ match ($tab) { 'chiuse' => "Nessun lavoro chiuso nell'ultimo mese.", 'squadra' => 'Nessun lavoro della squadra.', 'segnalate' => 'Non hai segnalazioni aperte.', default => 'Nessun lavoro assegnato.' } }}
                 </p>
             @else
                 @if($segnalazioni->hasPages())

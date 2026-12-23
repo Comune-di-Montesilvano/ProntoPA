@@ -54,6 +54,7 @@ class StatoSistema
             $this->recapiti(),
             $this->conProva('telegram', 'Telegram', filled(Impostazione::get('telegram_bot_token'))),
             $this->conProva('ai', 'Assistente AI', (bool) Impostazione::get('ai_enabled', false)),
+            $this->conProva('utenzepa', 'UtenzePA', app(\App\Services\UtenzePa\UtenzePa::class)->configurato()),
             $this->conProva('antivirus', 'Antivirus allegati', (bool) Impostazione::get('antivirus_enabled', false)),
         ];
 
@@ -72,6 +73,9 @@ class StatoSistema
         }
         if (! filled(Impostazione::get('telegram_bot_token'))) {
             $spente[] = 'Telegram';
+        }
+        if (! app(\App\Services\UtenzePa\UtenzePa::class)->configurato()) {
+            $spente[] = 'UtenzePA';
         }
         if (! Impostazione::get('ai_enabled', false)) {
             $spente[] = 'Assistente AI';

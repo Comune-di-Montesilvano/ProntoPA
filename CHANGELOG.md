@@ -4,6 +4,38 @@ Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.0.0/).
 Per il dettaglio funzionalità per release vedi [TODO.md](TODO.md) (roadmap
 completata) e [PIANO-SVILUPPO.md](PIANO-SVILUPPO.md) (piano/motivazioni).
 
+## [1.0.34] - 2026-12-23
+
+### Aggiunto
+- Collegamento con UtenzePA (Admin → Integrazioni), spento finché non si indicano indirizzo e segreto condiviso.
+  Nessuna copia dell'anagrafe: immobili e impianti si leggono da UtenzePA al momento.
+- Nuova segnalazione «In strada o altrove»: si può scegliere un immobile o un impianto del comune (fontana, semaforo,
+  cimitero), per nome o tra i più vicini al punto. Stesso oggetto e stessa tipologia = doppione; due impianti
+  diversi non lo sono mai, anche se vicini.
+- Admin → Enti e sedi → UtenzePA: abbina ogni sede al suo immobile, con proposte da confermare.
+- API per UtenzePA: segnalazioni aperte su un immobile o un impianto, per tipologia, con il link all'elenco filtrato.
+
+### Corretto
+- Fuori dagli edifici il doppione entro 30 metri non era riconosciuto per le segnalazioni aperte dalla 1.0.33, e un
+  operaio non poteva scrivere su quella già aperta da un altro.
+
+## [1.0.33] - 2026-12-23
+
+### Aggiunto
+- Gli operai si passano i lavori: «Passa a un collega» nella scheda e nel bot Telegram, verso qualsiasi operaio
+  attivo, con una nota facoltativa dalla scheda. Il collega è avvisato subito, il passaggio resta nella storia e la
+  scadenza non cambia. Si cede il proprio lavoro, non si prende quello di un altro.
+- Segnalazioni fuori dagli edifici (una buca in strada): gestori, supervisori e operai scelgono se il problema è in
+  un edificio o in un punto della mappa, indicato con la posizione del telefono, toccando la mappa o cercando la
+  via. Il luogo compare in scheda, elenchi, mappa dei lavori, email, bot, stampe ed esportazioni.
+- Un'altra segnalazione aperta della stessa tipologia entro 30 metri è un doppione: si propone di scrivere lì,
+  come già per la stessa sede. La stessa distanza vale per accorpare.
+- Gli operai aprono segnalazioni: di base decide l'ufficio a chi affidarle, con «Me ne occupo io» il lavoro è
+  subito loro. Nella loro pagina la vista «Segnalate da me».
+
+### Corretto
+- Nel riquadro «Esiste già» mancava da quando e da chi era stata aperta la segnalazione, se di un'altra persona.
+
 ## [1.0.32] - 2026-12-18
 
 ### Corretto

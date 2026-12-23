@@ -214,6 +214,13 @@ class ProssimoPasso
             return ['tono' => 'amber', 'titolo' => 'In pausa: ti avviseremo quando riprendere', 'sottotitolo' => null, 'azioni' => [$scrivi]];
         }
 
+        // Operaio che l'ha solo segnalata (1.0.33): il lavoro ce l'ha qualcun altro.
+        if ($this->u->hasRole('operaio') && in_array($stato, [
+            SegnalazioneStato::ASSEGNATA_OPERATORE, SegnalazioneStato::ASSEGNATA_IMPRESA, SegnalazioneStato::PREVENTIVO_IN_ATTESA,
+        ], true) && ! Segnalazione::lavoroDi($this->u)->whereKey($this->s->getKey())->exists()) {
+            return ['tono' => 'primary', 'titolo' => 'Ci lavora: '.$this->assegnatario(), 'sottotitolo' => null, 'azioni' => [$scrivi]];
+        }
+
         $rimanda = Gate::forUser($this->u)->allows('rimanda', $this->s)
             ? ['tipo' => 'pannello', 'etichetta' => 'Rimanda al comune', 'pannello' => 'rimanda', 'primaria' => false]
             : null;
@@ -234,6 +241,9 @@ class ProssimoPasso
         if (Gate::forUser($this->u)->allows('comunicaFineLavori', $this->s)) {
             $azioni[] = ['tipo' => 'pannello', 'etichetta' => 'Comunica fine lavori', 'pannello' => 'fine-lavori', 'primaria' => true];
             $this->pannello($azioni, 'preventivo', 'Invia preventivo', 6);
+            if (Gate::forUser($this->u)->allows('passa', $this->s)) {
+                $azioni[] = ['tipo' => 'pannello', 'etichetta' => 'Passa a un collega', 'pannello' => 'passa', 'primaria' => false];
+            }
             if ($rimanda) {
                 $azioni[] = $rimanda;
             }

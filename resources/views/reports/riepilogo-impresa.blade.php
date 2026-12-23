@@ -69,7 +69,7 @@
                 <td style="font-family:monospace;color:#6b7280">{{ $s->id_segnalazione }}</td>
                 <td>{{ $s->data_segnalazione?->format('d/m/Y') }}</td>
                 <td>{{ $s->tipologia?->descrizione ?? '—' }}</td>
-                <td>{{ $s->plesso?->nome ?? '—' }}</td>
+                <td>{{ $s->doveLeggibile(nomeOriginale: true) ?? '—' }}</td>
                 <td>{{ $s->appalto?->descrizione ?? '—' }}</td>
                 <td>{{ $s->stato?->descrizione ?? '—' }}</td>
                 <td class="text-right">{{ $s->importo_preventivo ? '€ '.number_format($s->importo_preventivo, 2, ',', '.') : '—' }}</td>
