@@ -76,11 +76,13 @@ class AzioniMultiple
      */
     private function accorpa(Collection $segnalazioni, User $u): array
     {
-        $chiavi = $segnalazioni->map(fn (Segnalazione $s) => (int) $s->id_plesso.'|'.(int) $s->id_tipologia_segnalazione)->unique();
+        // Fuori dagli edifici (1.0.33) al posto della sede valgono i 30 m dalla destinazione, controllati sotto.
+        $luogo = fn (Segnalazione $s) => $s->isFuoriSede() ? 'luogo' : (string) (int) $s->id_plesso;
+        $chiavi = $segnalazioni->map(fn (Segnalazione $s) => $luogo($s).'|'.(int) $s->id_tipologia_segnalazione)->unique();
         if ($segnalazioni->count() < 2) {
             throw ValidationException::withMessages(['ids' => 'Per accorpare scegli almeno due segnalazioni.']);
         }
-        if ($chiavi->count() > 1 || $segnalazioni->contains(fn (Segnalazione $s) => ! (int) $s->id_plesso || ! (int) $s->id_tipologia_segnalazione)) {
+        if ($chiavi->count() > 1 || $segnalazioni->contains(fn (Segnalazione $s) => $luogo($s) === '0' || ! (int) $s->id_tipologia_segnalazione)) {
             throw ValidationException::withMessages(['ids' => 'Si accorpano solo segnalazioni della stessa sede e della stessa tipologia.']);
         }
 
@@ -90,6 +92,13 @@ class AzioniMultiple
         $destinazione = $aperte->first();
         if ($destinazione === null || $aperte->count() < 2) {
             throw ValidationException::withMessages(['ids' => 'Servono almeno due segnalazioni ancora aperte.']);
+        }
+        if ($destinazione->isFuoriSede()) {
+            $vicine = Segnalazione::whereKey($segnalazioni->pluck('id_segnalazione')->all())
+                ->vicinoA((float) $destinazione->luogo_lat, (float) $destinazione->luogo_lng)->count();
+            if ($vicine < $segnalazioni->count()) {
+                throw ValidationException::withMessages(['ids' => 'Si accorpano solo segnalazioni entro '.Segnalazione::METRI_DOPPIONE.' metri dalla più vecchia.']);
+            }
         }
         if (Gate::forUser($u)->denies('modificaPriorita', $destinazione)) {
             throw ValidationException::withMessages(['ids' => "La #{$destinazione->id_segnalazione}, la più vecchia, non è di tua competenza."]);

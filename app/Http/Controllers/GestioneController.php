@@ -132,7 +132,7 @@ class GestioneController extends Controller
                     $s->id_segnalazione,
                     $s->data_segnalazione?->format('d/m/Y'),
                     $s->tipologia?->descrizione,
-                    $s->plesso?->nome,
+                    $s->doveLeggibile(nomeOriginale: true),
                     $s->statoEnum()->label(),
                     $s->operatore?->name,
                     $s->label_priorita,
@@ -183,7 +183,7 @@ class GestioneController extends Controller
             // Un mazzo di fogli per chi va sul posto: per nome di chi lavora, poi per sede.
             $segnalazioni = $segnalazioni->sortBy([
                 fn ($a, $b) => self::chiLavora($a) <=> self::chiLavora($b),
-                fn ($a, $b) => strcasecmp((string) $a->plesso?->nome, (string) $b->plesso?->nome),
+                fn ($a, $b) => strcasecmp((string) $a->doveLeggibile(), (string) $b->doveLeggibile()),
                 fn ($a, $b) => $a->id_segnalazione <=> $b->id_segnalazione,
             ])->values();
         }

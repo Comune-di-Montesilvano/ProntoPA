@@ -28,7 +28,7 @@ trait DescriveSegnalazione
         ], 'filled'));
     }
 
-    protected function riepilogoSegnalazione(MailMessage $m, Segnalazione $s, bool $perChiLavora = false, ?string $nota = null): MailMessage
+    protected function riepilogoSegnalazione(MailMessage $m, Segnalazione $s, bool $perChiLavora = false, ?string $nota = null, string $etichettaNota = 'Nota del comune'): MailMessage
     {
         $m->line('**Titolo:** '.$s->titoloLeggibile());
         if ($tipologia = $this->tipologiaDi($s)) {
@@ -37,6 +37,9 @@ trait DescriveSegnalazione
         $plesso = $s->id_plesso ? $s->plesso : null;
         if ($plesso) {
             $m->line('**Sede:** '.implode(', ', array_filter([$plesso->nome, $plesso->indirizzo], 'filled')));
+        }
+        if ($s->isFuoriSede() && ($punto = $s->posizione())) {
+            $m->line('**Luogo:** '.$s->luogoLeggibile().' — [apri in Maps](https://www.google.com/maps/search/?api=1&query='.$punto['lat'].','.$punto['lng'].')');
         }
         $m->line('**Stato:** '.$s->statoEnum()->etichetta());
 
@@ -52,7 +55,7 @@ trait DescriveSegnalazione
             $m->line('**Scadenza:** '.Carbon::parse($s->data_scadenza_sla)->format('d/m/Y H:i'));
         }
         if (filled($nota)) {
-            $m->line('**Nota del comune:** '.Str::limit((string) $nota, 1000));
+            $m->line('**'.$etichettaNota.':** '.Str::limit((string) $nota, 1000));
         }
 
         return $m;

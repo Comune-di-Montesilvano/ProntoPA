@@ -57,16 +57,17 @@ final class GruppiElenco
                     $j++;
                 }
                 $chiave = self::chiave($s, $tipo);
+                $strade = $tipo === 'sede' && $righe->slice($i, $j - $i + 1)->contains(fn (Segnalazione $r) => $r->isFuoriSede());
                 $out[$i]['celle'][] = [
                     'livello' => $l + 1,
                     'tipo' => $tipo,
                     'chiave' => $chiave,
                     'nome' => $tipo === 'sede'
-                        ? ($s->plesso?->nomeLeggibile() ?: 'Senza sede')
+                        ? ($s->plesso?->nomeLeggibile() ?: ($strade ? 'Strade e altri luoghi' : 'Senza sede'))
                         : ($s->tipologia?->nomeLeggibile() ?: 'Senza tipologia'),
                     'dettagli' => $tipo === 'sede' ? $s->plesso?->dettagli() : null,
                     'tono' => $tipo === 'tipologia' ? ($s->tipologia?->tono() ?? 'grigio') : null,
-                    'icona' => $tipo === 'tipologia' ? ($s->tipologia?->icona ?: 'fas fa-tag') : 'fas fa-school',
+                    'icona' => $tipo === 'tipologia' ? ($s->tipologia?->icona ?: 'fas fa-tag') : ($strade ? 'fas fa-road' : 'fas fa-school'),
                     'rowspan' => $j - $i + 1,
                     'totale' => $l === 0 ? (int) ($conteggi[$chiave]['totale'] ?? 0) : null,
                     'in_ritardo' => $l === 0 ? (int) ($conteggi[$chiave]['in_ritardo'] ?? 0) : null,

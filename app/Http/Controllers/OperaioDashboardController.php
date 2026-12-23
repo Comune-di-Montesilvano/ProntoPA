@@ -32,6 +32,12 @@ class OperaioDashboardController extends Controller
                 ->with(['tipologia', 'plesso', 'operatore'])
                 ->ordinaUrgenti()
                 ->paginate(15),
+            // 1.0.33: quelle aperte da lui, chiunque ci lavori.
+            'segnalate' => Segnalazione::where('id_utente_segnalazione', $user->id)
+                ->aperte()
+                ->with(['tipologia', 'plesso'])
+                ->orderByDesc('data_segnalazione')
+                ->paginate(15),
             default => Segnalazione::where('id_operatore_assegnato', $user->id)
                 ->aperte()
                 ->with(['tipologia', 'plesso'])

@@ -61,6 +61,9 @@
         @include('segnalazioni.scheda.pannelli.fine-lavori')
     @endunless
 @endcan
+@can('passa', $segnalazione)
+    @include('segnalazioni.scheda.pannelli.passa')
+@endcan
 @can('rimanda', $segnalazione)
     @include('segnalazioni.scheda.pannelli.rimanda')
 @endcan

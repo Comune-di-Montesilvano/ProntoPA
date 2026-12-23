@@ -10,7 +10,9 @@
     $tipologiaDi = $segnalazioni->mapWithKeys(fn ($s) => [(string) $s->id_segnalazione => (int) $s->id_tipologia_segnalazione]);
     // Accorpa: sede, tipologia, data e apertura di ogni riga, per dire subito se si può e chi resta.
     $perAccorpa = $segnalazioni->mapWithKeys(fn ($s) => [(string) $s->id_segnalazione => [
-        'chiave' => (int) $s->id_plesso && (int) $s->id_tipologia_segnalazione ? $s->id_plesso.'|'.$s->id_tipologia_segnalazione : null,
+        'chiave' => ((int) $s->id_plesso || $s->isFuoriSede()) && (int) $s->id_tipologia_segnalazione
+            ? ($s->isFuoriSede() ? 'luogo' : $s->id_plesso).'|'.$s->id_tipologia_segnalazione : null,
+        'punto' => $s->isFuoriSede() ? $s->posizione() : null,
         'quando' => $s->data_segnalazione?->getTimestamp() ?? PHP_INT_MAX,
         'aperta' => ! $s->isChiusa(),
         'titolo' => $s->titoloLeggibile(60),
@@ -174,7 +176,14 @@
 <x-pa.drawer name="multi-accorpa" title="Accorpa le segnalazioni selezionate">
     <form method="POST" action="{{ route('gestione.azioni-multiple') }}" class="flex flex-1 flex-col"
           x-data="{ righe: @js($perAccorpa),
-                    get stessa() { const k = this.scelte.map(id => this.righe[id]?.chiave); return k.length > 1 && k[0] != null && k.every(x => x === k[0]); },
+                    get stessa() { const k = this.scelte.map(id => this.righe[id]?.chiave); return k.length > 1 && k[0] != null && k.every(x => x === k[0]) && this.vicine; },
+                    get vicine() {
+                        const p = this.righe[this.destinazione]?.punto;
+                        if (! p) return true;
+                        return this.scelte.every(id => { const q = this.righe[id]?.punto; if (! q) return false;
+                            const dy = (q.lat - p.lat) * 111320, dx = (q.lng - p.lng) * 111320 * Math.cos(p.lat * Math.PI / 180);
+                            return dx * dx + dy * dy <= {{ \App\Models\Segnalazione::METRI_DOPPIONE ** 2 }}; });
+                    },
                     get aperte() { return this.scelte.filter(id => this.righe[id]?.aperta).sort((a, b) => this.righe[a].quando - this.righe[b].quando || a - b); },
                     get destinazione() { return this.aperte[0] ?? null; },
                     get puo() { return this.stessa && this.aperte.length > 1; } }">
@@ -182,7 +191,7 @@
         <template x-for="id in scelte" :key="id"><input type="hidden" name="ids[]" :value="id"></template>
         <div class="flex flex-1 flex-col gap-4 px-6 py-5 text-sm">
             <p class="m-0 text-[var(--slate-600)]">
-                Si accorpano solo segnalazioni della <strong>stessa sede</strong> e della <strong>stessa tipologia</strong>.
+                Si accorpano solo segnalazioni della <strong>stessa sede</strong> (in strada: entro {{ \App\Models\Segnalazione::METRI_DOPPIONE }} metri) e della <strong>stessa tipologia</strong>.
                 La più vecchia resta aperta e riceve le altre: foto, chi l'ha segnalata e il testo finiscono lì, e chi aveva segnalato viene avvisato.
             </p>
             <template x-if="! stessa">

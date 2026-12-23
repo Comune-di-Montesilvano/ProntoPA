@@ -15,6 +15,8 @@ class Geocoding
 {
     public const URL = 'https://nominatim.openstreetmap.org/search';
 
+    public const URL_INVERSA = 'https://nominatim.openstreetmap.org/reverse';
+
     public const TROVATA = 'trovata';
 
     public const NON_TROVATA = 'non_trovata';
@@ -61,5 +63,34 @@ class Geocoding
         }
 
         return ['stato' => self::TROVATA, 'lat' => (float) $primo['lat'], 'lng' => (float) $primo['lon']];
+    }
+
+    /** Coordinate → via e numero (1.0.33). null = non trovato o servizio non raggiungibile. */
+    public function indirizzoDi(float $lat, float $lng): ?string
+    {
+        try {
+            $risposta = Http::timeout(10)
+                ->withHeaders(['User-Agent' => 'ProntoPA (+'.config('app.url').')', 'Accept-Language' => 'it'])
+                ->get(self::URL_INVERSA, ['lat' => $lat, 'lon' => $lng, 'format' => 'jsonv2', 'zoom' => 18, 'addressdetails' => 1]);
+        } catch (Throwable $e) {
+            Log::warning('Geocoding non raggiungibile', ['errore' => $e->getMessage()]);
+
+            return null;
+        }
+
+        $indirizzo = $risposta->successful() ? $risposta->json('address') : null;
+        if (! is_array($indirizzo)) {
+            return null;
+        }
+        $via = trim(implode(' ', array_filter([
+            $indirizzo['road'] ?? $indirizzo['pedestrian'] ?? $indirizzo['footway'] ?? $indirizzo['path'] ?? null,
+            $indirizzo['house_number'] ?? null,
+        ])));
+        $luogo = implode(', ', array_filter([
+            $via !== '' ? $via : ($indirizzo['neighbourhood'] ?? $indirizzo['suburb'] ?? null),
+            $indirizzo['city'] ?? $indirizzo['town'] ?? $indirizzo['village'] ?? null,
+        ]));
+
+        return $luogo !== '' ? mb_substr($luogo, 0, 200) : null;
     }
 }

@@ -72,7 +72,7 @@
                 <td style="font-family:monospace;color:#6b7280">{{ $s->id_segnalazione }}</td>
                 <td>{{ $s->data_segnalazione?->format('d/m/Y') }}</td>
                 <td>{{ $s->tipologia?->descrizione ?? '—' }}</td>
-                <td>{{ $s->plesso?->nome ?? '—' }}</td>
+                <td>{{ $s->doveLeggibile(nomeOriginale: true) ?? '—' }}</td>
                 <td>{{ $s->operatore?->name ?? '—' }}</td>
                 <td>{{ $s->appalto?->impresa?->ragione_sociale ?? '—' }}</td>
                 <td>{{ $s->stato?->descrizione ?? '—' }}</td>
