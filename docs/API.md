@@ -131,6 +131,27 @@ curl https://your-instance.example.it/api/segnalazioni/42/stato \
 
 ---
 
+### `GET /api/patrimonio/{tipo}/{id}/segnalazioni-aperte`
+
+Per UtenzePA: segnalazioni aperte su un immobile (`tipo` = `asset`) o un impianto (`plant`), con l'id di UtenzePA.
+Contano quelle aperte indicando quell'oggetto e, per gli immobili, quelle delle sedi abbinate.
+
+Autenticazione: Bearer con il segreto condiviso di Admin → Integrazioni → UtenzePA (non un token Sanctum).
+Senza segreto configurato risponde 404.
+
+```json
+{
+    "aperte": 3,
+    "url": "https://your-instance.example.it/gestione?patrimonio=asset-12",
+    "tipologie": [
+        { "nome": "Impianto idrico", "aperte": 2 },
+        { "nome": "Infissi e porte", "aperte": 1 }
+    ]
+}
+```
+
+---
+
 ## Webhook outbound
 
 ProntoPA invia una notifica HTTP POST al cambio di stato di ogni segnalazione,

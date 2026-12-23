@@ -80,6 +80,11 @@ final class Sezioni
         'webhook_cittadini_secret' => 'segreto',
     ];
 
+    public const INTEGRAZIONI_UTENZEPA = [
+        'utenzepa_url'   => 'url',
+        'utenzepa_token' => 'segreto',
+    ];
+
     public const INTEGRAZIONI_AI = [
         'ai_enabled'           => 'bool',
         'ai_ollama_url'        => 'url',
@@ -124,6 +129,7 @@ final class Sezioni
             'INTEGRAZIONI_SPID'     => self::INTEGRAZIONI_SPID,
             'INTEGRAZIONI_TELEGRAM' => self::INTEGRAZIONI_TELEGRAM,
             'INTEGRAZIONI_WEBHOOK'  => self::INTEGRAZIONI_WEBHOOK,
+            'INTEGRAZIONI_UTENZEPA' => self::INTEGRAZIONI_UTENZEPA,
             'INTEGRAZIONI_AI'       => self::INTEGRAZIONI_AI,
             'INTEGRAZIONI_ANTIVIRUS' => self::INTEGRAZIONI_ANTIVIRUS,
             'INTEGRAZIONI_ALLEGATI' => self::INTEGRAZIONI_ALLEGATI,

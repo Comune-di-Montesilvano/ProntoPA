@@ -192,7 +192,7 @@ class SegnalazionePolicy
 
         // Buca già segnalata da un altro (1.0.33): chi può segnalare in strada scrive lì anche se non la vedeva.
         return $this->view($user, $segnalazione)
-            || ($segnalazione->isFuoriSede() && ! $segnalazione->flag_riservata && $this->createFuoriSede($user));
+            || ($segnalazione->isFuoriSede() && $this->createFuoriSede($user));
     }
 
     /**

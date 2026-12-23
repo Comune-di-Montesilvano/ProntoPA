@@ -4,6 +4,21 @@ Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.0.0/).
 Per il dettaglio funzionalità per release vedi [TODO.md](TODO.md) (roadmap
 completata) e [PIANO-SVILUPPO.md](PIANO-SVILUPPO.md) (piano/motivazioni).
 
+## [1.0.34] - 2026-12-23
+
+### Aggiunto
+- Collegamento con UtenzePA (Admin → Integrazioni), spento finché non si indicano indirizzo e segreto condiviso.
+  Nessuna copia dell'anagrafe: immobili e impianti si leggono da UtenzePA al momento.
+- Nuova segnalazione «In strada o altrove»: si può scegliere un immobile o un impianto del comune (fontana, semaforo,
+  cimitero), per nome o tra i più vicini al punto. Stesso oggetto e stessa tipologia = doppione; due impianti
+  diversi non lo sono mai, anche se vicini.
+- Admin → Enti e sedi → UtenzePA: abbina ogni sede al suo immobile, con proposte da confermare.
+- API per UtenzePA: segnalazioni aperte su un immobile o un impianto, per tipologia, con il link all'elenco filtrato.
+
+### Corretto
+- Fuori dagli edifici il doppione entro 30 metri non era riconosciuto per le segnalazioni aperte dalla 1.0.33, e un
+  operaio non poteva scrivere su quella già aperta da un altro.
+
 ## [1.0.33] - 2026-12-23
 
 ### Aggiunto

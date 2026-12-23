@@ -91,8 +91,9 @@ class SegnalazioneController extends Controller
             ->map(fn ($regole) => $regole->mapWithKeys(fn (SlaConfigurazione $r) => [$r->livello_priorita => $r->descrizioneTempo()]));
 
         $puoFuoriSede = $user->can('createFuoriSede', Segnalazione::class);
+        $conUtenzePa = $puoFuoriSede && app(\App\Services\UtenzePa\UtenzePa::class)->configurato();
 
-        return view('segnalazioni.create', compact('tipologie', 'plessi', 'tempiPrevisti', 'puoFuoriSede'));
+        return view('segnalazioni.create', compact('tipologie', 'plessi', 'tempiPrevisti', 'puoFuoriSede', 'conUtenzePa'));
     }
 
     // ── Salva nuova segnalazione ───────────────────────────────────────────────
@@ -113,6 +114,9 @@ class SegnalazioneController extends Controller
                 'luogo_lat' => ['required', 'numeric', 'between:-90,90'],
                 'luogo_lng' => ['required', 'numeric', 'between:-180,180'],
                 'luogo'     => ['nullable', 'string', 'max:200'],
+                // 1.0.34: immobile o impianto di UtenzePA, facoltativo.
+                'utenzepa_tipo' => ['nullable', 'required_with:utenzepa_id', Rule::in(array_keys(\App\Services\UtenzePa\UtenzePa::TIPI))],
+                'utenzepa_id'   => ['nullable', 'required_with:utenzepa_tipo', 'integer', 'min:1'],
             ]
             : ['id_plesso' => ['required', 'integer', Rule::in(SediSegnalabili::per($request->user())->pluck('id_plesso')->all())]];
 
@@ -144,11 +148,23 @@ class SegnalazioneController extends Controller
 
         $user = auth()->user();
 
+        // Il nome viene sempre da UtenzePA, mai dal browser.
+        $patrimonio = null;
+        if ($fuoriSede && filled($data['utenzepa_id'] ?? null)) {
+            $trovato = app(\App\Services\UtenzePa\UtenzePa::class)->trova((string) $data['utenzepa_tipo'], (int) $data['utenzepa_id']);
+            if ($trovato === null) {
+                throw ValidationException::withMessages(['utenzepa_id' => 'UtenzePA non conferma questo immobile o impianto: riprova, oppure toglilo e indica solo il punto.']);
+            }
+            $patrimonio = ['tipo' => $trovato['tipo'], 'id' => $trovato['id']];
+            $data['utenzepa_nome'] = $trovato['nome'];
+            $data['luogo'] = filled($data['luogo'] ?? null) ? $data['luogo'] : ($trovato['indirizzo'] === null ? null : mb_substr($trovato['indirizzo'], 0, 200));
+        }
+
         // Già aperta per la stessa sede e tipologia: prima si propone di scrivere lì (1.0.2).
         // Chi ha un problema diverso lo dichiara con `diversa_da`; la nuova resta collegata.
         $idTipologia = (int) $data['id_tipologia_segnalazione'];
         $cerca = fn (bool $ancheConPreventivo): ?Segnalazione => $fuoriSede
-            ? $this->dedup->apertaVicina($user, (float) $data['luogo_lat'], (float) $data['luogo_lng'], $idTipologia, $ancheConPreventivo)
+            ? $this->dedup->apertaVicina($user, (float) $data['luogo_lat'], (float) $data['luogo_lng'], $idTipologia, $ancheConPreventivo, $patrimonio)
             : $this->dedup->apertaPerSedeETipologia($user, (int) $data['id_plesso'], $idTipologia, $ancheConPreventivo);
         $esistente = $cerca(false);
         if ($esistente !== null && (int) $request->input('diversa_da') !== $esistente->id_segnalazione) {
@@ -467,6 +483,30 @@ class SegnalazioneController extends Controller
         return $punto === null
             ? response()->json(['message' => 'Indirizzo non trovato.'], 404)
             : response()->json($punto);
+    }
+
+    /** Immobili e impianti di UtenzePA per testo o vicini al punto (1.0.34). Le sedi abbinate tornano col loro id. */
+    public function cercaPatrimonio(Request $request, \App\Services\UtenzePa\UtenzePa $utenzePa): JsonResponse
+    {
+        $this->authorize('createFuoriSede', Segnalazione::class);
+        $data = $request->validate([
+            'q' => ['required_without:lat', 'nullable', 'string', 'max:100'],
+            'lat' => ['nullable', 'required_with:lng', 'numeric', 'between:-90,90'],
+            'lng' => ['nullable', 'required_with:lat', 'numeric', 'between:-180,180'],
+        ]);
+
+        $trovati = $utenzePa->cerca($data + ['limit' => 15]);
+        if ($trovati === null) {
+            return response()->json(['message' => 'UtenzePA non risponde: indica il punto sulla mappa.'], 503);
+        }
+        $sedi = SediSegnalabili::per($request->user())->whereNotNull('utenzepa_id')->groupBy('utenzepa_id');
+
+        return response()->json(array_map(fn (array $l) => $l + [
+            'tipo_nome' => $l['genere'] ?? \App\Services\UtenzePa\UtenzePa::TIPI[$l['tipo']],
+            'sede' => $l['tipo'] === 'asset' && $sedi->has($l['id'])
+                ? ['id' => (string) $sedi[$l['id']]->first()->id_plesso, 'istituto' => (string) $sedi[$l['id']]->first()->id_istituto]
+                : null,
+        ], $trovati));
     }
 
     public function chiediInformazioni(Request $request, Segnalazione $segnalazione): RedirectResponse
@@ -943,12 +983,15 @@ class SegnalazioneController extends Controller
             'id_plesso'                 => ['required_without:luogo_lat', 'integer'],
             'luogo_lat'                 => ['nullable', 'required_with:luogo_lng', 'numeric', 'between:-90,90'],
             'luogo_lng'                 => ['nullable', 'required_with:luogo_lat', 'numeric', 'between:-180,180'],
+            'utenzepa_tipo'             => ['nullable', 'required_with:utenzepa_id', Rule::in(array_keys(\App\Services\UtenzePa\UtenzePa::TIPI))],
+            'utenzepa_id'               => ['nullable', 'required_with:utenzepa_tipo', 'integer', 'min:1'],
         ]);
         $user = $request->user();
 
         if (isset($data['luogo_lat'])) {
             $this->authorize('createFuoriSede', Segnalazione::class);
-            $s = $this->dedup->apertaVicina($user, (float) $data['luogo_lat'], (float) $data['luogo_lng'], (int) $data['id_tipologia_segnalazione']);
+            $s = $this->dedup->apertaVicina($user, (float) $data['luogo_lat'], (float) $data['luogo_lng'], (int) $data['id_tipologia_segnalazione'],
+                patrimonio: isset($data['utenzepa_id']) ? ['tipo' => (string) $data['utenzepa_tipo'], 'id' => (int) $data['utenzepa_id']] : null);
         } else {
             $s = $this->dedup->apertaPerSedeETipologia($user, (int) $data['id_plesso'], (int) $data['id_tipologia_segnalazione']);
         }

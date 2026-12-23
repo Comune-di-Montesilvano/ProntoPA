@@ -21,6 +21,36 @@ security:
   - bearerAuth: []
 
 paths:
+  /patrimonio/{tipo}/{id}/segnalazioni-aperte:
+    get:
+      operationId: segnalazioniApertePatrimonio
+      summary: Segnalazioni aperte su un immobile o un impianto di UtenzePA
+      security:
+        - segretoUtenzePa: []
+      parameters:
+        - { name: tipo, in: path, required: true, schema: { type: string, enum: [asset, plant] } }
+        - { name: id, in: path, required: true, description: "Id in UtenzePA", schema: { type: integer } }
+      responses:
+        '200':
+          description: Conteggio per tipologia
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  aperte: { type: integer }
+                  url: { type: string, format: uri, description: "Elenco filtrato in ProntoPA" }
+                  tipologie:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        nome: { type: string }
+                        aperte: { type: integer }
+        '401':
+          description: Segreto mancante o errato
+        '404':
+          description: Collegamento con UtenzePA non configurato
   /segnalazioni:
     post:
       operationId: creaSegnalazione
@@ -130,6 +160,10 @@ components:
       type: http
       scheme: bearer
       bearerFormat: "Laravel Sanctum personal access token"
+    segretoUtenzePa:
+      type: http
+      scheme: bearer
+      description: Segreto condiviso di Admin → Integrazioni → UtenzePA
 
   schemas:
     NuovaSegnalazione:

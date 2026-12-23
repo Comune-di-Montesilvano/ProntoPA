@@ -148,6 +148,20 @@ class ImpostazioniSeeder extends Seeder
                 'descrizione' => 'Secret HMAC per firmare i payload webhook in uscita',
             ],
             [
+                'chiave'      => 'utenzepa_url',
+                'valore'      => null,
+                'tipo'        => 'url',
+                'gruppo'      => 'utenzepa',
+                'descrizione' => 'Indirizzo di UtenzePA (immobili e impianti del comune)',
+            ],
+            [
+                'chiave'      => 'utenzepa_token',
+                'valore'      => null,
+                'tipo'        => 'text',
+                'gruppo'      => 'utenzepa',
+                'descrizione' => 'Segreto condiviso con UtenzePA (PRONTOPA_TOKEN)',
+            ],
+            [
                 'chiave'      => 'telegram_bot_token',
                 'valore'      => null,
                 'tipo'        => 'text',

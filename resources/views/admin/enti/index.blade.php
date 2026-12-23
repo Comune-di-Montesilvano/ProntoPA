@@ -1,6 +1,9 @@
 <x-app-layout>
     <x-slot name="header">Enti e sedi</x-slot>
     <x-slot name="actions">
+        @if(app(\App\Services\UtenzePa\UtenzePa::class)->configurato())
+            <x-pa.btn :href="route('admin.enti.utenzepa')">UtenzePA</x-pa.btn>
+        @endif
         <a href="{{ route('admin.anagrafe-miur.index') }}"
            class="inline-flex items-center px-3 py-1.5 bg-white border border-gray-300 rounded-md font-semibold text-xs text-gray-700 uppercase tracking-widest hover:bg-gray-50 transition">
             <span class="sm:hidden">Da MIUR</span><span class="hidden sm:inline">Aggiungi da MIUR</span>
