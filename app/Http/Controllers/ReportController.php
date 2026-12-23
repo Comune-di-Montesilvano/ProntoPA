@@ -68,7 +68,7 @@ class ReportController extends Controller
                 $s->data_segnalazione?->format('d/m/Y') ?? '',
                 $s->stato?->descrizione ?? '',
                 $s->tipologia?->descrizione ?? '',
-                $s->plesso?->nome ?? '',
+                $s->doveLeggibile(nomeOriginale: true) ?? '',
                 $s->operatore?->name ?? '',
                 $s->appalto?->impresa?->ragione_sociale ?? '',
                 $s->sla_violato ? 'Sì' : 'No',
@@ -127,7 +127,7 @@ class ReportController extends Controller
                 $s->data_segnalazione?->format('d/m/Y') ?? '',
                 $s->stato?->descrizione ?? '',
                 $s->tipologia?->descrizione ?? '',
-                $s->plesso?->nome ?? '',
+                $s->doveLeggibile(nomeOriginale: true) ?? '',
                 $s->appalto?->importo_appalto ? number_format((float) $s->appalto->importo_appalto, 2, ',', '.') : '',
                 $s->importo_liquidato ? number_format((float) $s->importo_liquidato, 2, ',', '.') : '',
             ]], null, "A{$riga}");

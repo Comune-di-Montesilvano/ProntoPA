@@ -55,6 +55,14 @@
         </div>
     @endif
 
+    @if($segnalazione->isFuoriSede())
+        @php $punto = $segnalazione->posizione(); @endphp
+        <div class="plesso-block">
+            <div><span class="label">LUOGO :</span> <span class="plesso-nome">{{ $segnalazione->luogoLeggibile() }}</span></div>
+            <div class="plesso-indirizzo">Coordinate : {{ $punto['lat'] }}, {{ $punto['lng'] }}</div>
+        </div>
+    @endif
+
     {{-- Testo --}}
     <div class="testo-box">
         <div class="testo-label">Testo Segnalazione :</div>

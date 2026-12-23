@@ -16,6 +16,7 @@
                     <span class="text-xs"><i class="fas fa-pen" aria-hidden="true"></i></span>
                 </button>
             @endcan
+            @if($segnalazione->isFuoriSede()) · {{ $segnalazione->luogoLeggibile() }} @endif
             @if($segnalazione->plesso) · {{ $segnalazione->plesso->nomeLeggibile() }}
                 @can('modificaPriorita', $segnalazione)
                     @if($segnalazione->plesso->stessoIstituto()->count() > 1)

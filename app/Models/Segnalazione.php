@@ -61,6 +61,9 @@ class Segnalazione extends Model
         'titolo',
         'triage_suggerito',
         'embedding',
+        'luogo_lat',
+        'luogo_lng',
+        'luogo',
     ];
 
     protected function casts(): array
@@ -86,6 +89,8 @@ class Segnalazione extends Model
             'avviso_inattivita_at'   => 'datetime',
             'triage_suggerito'       => 'array',
             'embedding'              => 'array',
+            'luogo_lat'              => 'float',
+            'luogo_lng'              => 'float',
         ];
     }
 
@@ -114,18 +119,50 @@ class Segnalazione extends Model
     }
 
     /**
-     * Dove mostrare la segnalazione su una mappa: la posizione della sede (1.0.0).
+     * Dove mostrare la segnalazione su una mappa: il suo punto se è fuori dagli edifici (1.0.33),
+     * altrimenti la posizione della sede (1.0.0).
      *
      * @return array{lat: float, lng: float}|null
      */
     public function posizione(): ?array
     {
+        if ($this->isFuoriSede()) {
+            return ['lat' => (float) $this->luogo_lat, 'lng' => (float) $this->luogo_lng];
+        }
         $plesso = $this->id_plesso ? $this->plesso : null;
         if ($plesso?->haCoordinate()) {
             return ['lat' => (float) $plesso->latitudine, 'lng' => (float) $plesso->longitudine];
         }
 
         return null;
+    }
+
+    /** Strada o altro luogo fuori dagli edifici censiti (1.0.33): nessuna sede, coordinate proprie. */
+    public function isFuoriSede(): bool
+    {
+        return ! $this->id_plesso && $this->luogo_lat !== null && $this->luogo_lng !== null;
+    }
+
+    /** Nome del luogo fuori sede: la via o il riferimento, finché manca le coordinate. */
+    public function luogoLeggibile(): ?string
+    {
+        if (! $this->isFuoriSede()) {
+            return null;
+        }
+
+        return filled($this->luogo)
+            ? (string) $this->luogo
+            : sprintf('Punto sulla mappa (%.5F, %.5F)', $this->luogo_lat, $this->luogo_lng);
+    }
+
+    /** Sede o luogo, per elenchi, stampe ed esportazioni (null = non indicato). */
+    public function doveLeggibile(bool $nomeOriginale = false): ?string
+    {
+        if ($this->isFuoriSede()) {
+            return $this->luogoLeggibile();
+        }
+
+        return $nomeOriginale ? $this->plesso?->nome : $this->plesso?->nomeLeggibile();
     }
 
     /** @return BelongsTo<Plesso, $this> */
@@ -397,7 +434,58 @@ class Segnalazione extends Model
         };
     }
 
+    /** Entro questa distanza due segnalazioni fuori sede della stessa tipologia sono lo stesso guasto. */
+    public const METRI_DOPPIONE = 30;
+
+    /**
+     * Fuori sede entro N metri dal punto. Distanza piana, esatta a queste distanze e senza funzioni
+     * trigonometriche in SQL. I numeri sono formattati qui (mai testo dell'utente): come parametri
+     * SQLite li confronterebbe come testo.
+     */
+    public function scopeVicinoA($query, float $lat, float $lng, int $metri = self::METRI_DOPPIONE)
+    {
+        $gradoLng = 111320 * cos(deg2rad($lat));
+        $dy = sprintf('((luogo_lat - (%.7F)) * 111320.0)', $lat);
+        $dx = sprintf('((luogo_lng - (%.7F)) * %.4F)', $lng, $gradoLng);
+
+        return $query->whereNotNull('luogo_lat')->whereNotNull('luogo_lng')
+            ->whereBetween('luogo_lat', [$lat - $metri / 111320 * 1.1, $lat + $metri / 111320 * 1.1])
+            ->whereRaw("({$dy} * {$dy} + {$dx} * {$dx}) <= ".($metri * $metri));
+    }
+
     // ── Scope visibilità per ruolo ────────────────────────────────────────────
+
+    /**
+     * I lavori che l'utente ha in mano. Per l'operaio è meno di ciò che vede (1.0.33: vede anche quello
+     * che ha segnalato lui, ma il lavoro è di chi ce l'ha); per gli altri coincide con la visibilità.
+     */
+    public function scopeLavoroDi($query, User $user)
+    {
+        if ($user->hasRole('admin') || $user->isAdmin() || ! $user->hasRole('operaio')) {
+            return $query->visibileA($user);
+        }
+
+        $squadreIds        = $user->squadre()->where('attiva', true)->pluck('squadre.id_squadra');
+        $squadreGuidateIds = $user->squadreGuidate()->where('attiva', true)->pluck('id_squadra');
+
+        return $query->where(function ($q) use ($user, $squadreIds, $squadreGuidateIds) {
+            $q->where('id_operatore_assegnato', $user->id);
+
+            if ($squadreGuidateIds->isNotEmpty()) {
+                // Caposquadra: tutto ciò che è della squadra
+                $q->orWhereIn('id_squadra_assegnata', $squadreGuidateIds);
+            }
+
+            if ($squadreIds->isNotEmpty()) {
+                // Membro: lavori di squadra non ancora smistati a un singolo
+                $q->orWhere(function ($qq) use ($squadreIds) {
+                    $qq->whereIn('id_squadra_assegnata', $squadreIds)
+                       ->where(fn ($z) => $z->where('id_operatore_assegnato', 0)
+                                             ->orWhereNull('id_operatore_assegnato'));
+                });
+            }
+        });
+    }
 
     public function scopeVisibileA($query, User $user)
     {
@@ -406,26 +494,10 @@ class Segnalazione extends Model
         }
 
         if ($user->hasRole('operaio')) {
-            $squadreIds        = $user->squadre()->where('attiva', true)->pluck('squadre.id_squadra');
-            $squadreGuidateIds = $user->squadreGuidate()->where('attiva', true)->pluck('id_squadra');
-
-            return $query->where(function ($q) use ($user, $squadreIds, $squadreGuidateIds) {
-                $q->where('id_operatore_assegnato', $user->id);
-
-                if ($squadreGuidateIds->isNotEmpty()) {
-                    // Caposquadra: tutto ciò che è della squadra
-                    $q->orWhereIn('id_squadra_assegnata', $squadreGuidateIds);
-                }
-
-                if ($squadreIds->isNotEmpty()) {
-                    // Membro: lavori di squadra non ancora smistati a un singolo
-                    $q->orWhere(function ($qq) use ($squadreIds) {
-                        $qq->whereIn('id_squadra_assegnata', $squadreIds)
-                           ->where(fn ($z) => $z->where('id_operatore_assegnato', 0)
-                                                 ->orWhereNull('id_operatore_assegnato'));
-                    });
-                }
-            });
+            // I suoi lavori, più quello che ha segnalato lui o a cui ha aderito (1.0.33).
+            return $query->where(fn ($q) => $q->where(fn ($l) => $l->lavoroDi($user))
+                ->orWhere('id_utente_segnalazione', $user->id)
+                ->orWhereHas('adesioni', fn ($a) => $a->where('id_utente', $user->id)));
         }
 
         if ($user->hasRole('gestore') || $user->isGestore()) {

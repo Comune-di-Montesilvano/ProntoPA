@@ -29,6 +29,10 @@
         <p class="m-0 font-semibold text-[var(--ink)]">{{ $plesso->nome }}</p>
         @if($plesso->indirizzo)<p class="m-0">{{ $plesso->indirizzo }}</p>@endif
     @endif
+    @if($segnalazione->isFuoriSede())
+        <p class="m-0 font-semibold text-[var(--ink)]">{{ $segnalazione->luogoLeggibile() }}</p>
+        <p class="m-0 text-[var(--slate-500)]">Fuori dagli edifici: punto indicato da chi ha segnalato.</p>
+    @endif
     @if($segnalazione->ubicazione_tipo)
         <p class="m-0">{{ $segnalazione->label_ubicazione }}</p>
     @endif

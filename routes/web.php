@@ -80,6 +80,9 @@ Route::middleware('auth')->group(function () {
     Route::get('segnalazioni/esistente', [SegnalazioneController::class, 'esistente'])
         ->name('segnalazioni.esistente');
 
+    Route::get('segnalazioni/cerca-luogo', [SegnalazioneController::class, 'cercaLuogo'])
+        ->middleware('throttle:20,1')->name('segnalazioni.cerca-luogo');
+
     Route::resource('segnalazioni', SegnalazioneController::class)
         ->only(['index', 'create', 'store', 'show'])
         ->parameters(['segnalazioni' => 'segnalazione']);
@@ -134,6 +137,8 @@ Route::middleware('auth')->group(function () {
         ->name('segnalazioni.fine-lavori');
     Route::post('segnalazioni/{segnalazione}/rimanda', [SegnalazioneController::class, 'rimanda'])
         ->name('segnalazioni.rimanda');
+    Route::post('segnalazioni/{segnalazione}/passa', [SegnalazioneController::class, 'passa'])
+        ->name('segnalazioni.passa');
     Route::post('segnalazioni/{segnalazione}/richiesta-informazioni', [SegnalazioneController::class, 'chiediInformazioni'])
         ->name('segnalazioni.richiesta-informazioni');
     Route::delete('segnalazioni/{segnalazione}/richiesta-informazioni', [SegnalazioneController::class, 'ritiraInformazioni'])

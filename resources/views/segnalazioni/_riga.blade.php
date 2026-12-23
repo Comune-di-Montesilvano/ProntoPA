@@ -18,7 +18,7 @@
             @case('sede')
                 <td class="pa-col-sede">
                     <span class="pa-sede" @if($s->plesso) title="{{ $s->plesso->dettagli() }}" @endif>
-                        <i class="fas fa-school" aria-hidden="true"></i>{{ $s->plesso?->nomeLeggibile() ?? 'Senza sede' }}
+                        <i class="fas {{ $s->isFuoriSede() ? 'fa-road' : 'fa-school' }}" aria-hidden="true"></i>{{ $s->doveLeggibile() ?? 'Senza sede' }}
                     </span>
                 </td>
                 @break
@@ -50,6 +50,10 @@
                         @if($lettura === 'gestore' && $s->flag_evidenza)<i class="fas fa-star text-[var(--amber)]" title="In evidenza" aria-label="In evidenza"></i>@endif
                         {{ $s->titoloLeggibile(260) }}
                     </a>
+                    {{-- Raggruppato per sede il gruppo dice solo «Strade e altri luoghi»: il punto preciso va qui. --}}
+                    @if($s->isFuoriSede() && ! in_array('sede', $colonne, true))
+                        <div class="mt-0.5 text-sm text-[var(--slate-500)]"><i class="fas fa-road" aria-hidden="true"></i> {{ $s->luogoLeggibile() }}</div>
+                    @endif
                     @if(! empty($segui) || ($lettura !== 'segnalante' && ($s->isSollecitata() || $s->isRicorrente())))
                         <div class="mt-1 flex flex-wrap gap-1">
                             @if(! empty($segui))<x-pa.pill tono="primary">Segui</x-pa.pill>@endif

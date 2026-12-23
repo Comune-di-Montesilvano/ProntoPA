@@ -103,6 +103,9 @@
                     <x-sidebar-link href="{{ route('operaio.dashboard') }}" :active="request()->routeIs('operaio.dashboard')" icon="clipboard">
                         I miei lavori
                     </x-sidebar-link>
+                    <x-sidebar-link href="{{ route('segnalazioni.create') }}" :active="request()->routeIs('segnalazioni.create')" icon="plus-circle">
+                        Nuova segnalazione
+                    </x-sidebar-link>
                     <x-sidebar-link href="{{ route('operaio.mappa') }}" :active="request()->routeIs('operaio.mappa')" icon="map-pin">
                         Mappa
                     </x-sidebar-link>

@@ -40,7 +40,13 @@ class SegnalazionePolicy
             || $user->isGestore()
             || $user->hasRole('admin')
             || $user->hasRole('gestore')
-            || $user->hasRole('segnalatore');
+            || $user->hasAnyRole(['segnalatore', 'operaio']);
+    }
+
+    /** 1.0.33: strada o altro luogo fuori dagli edifici. Solo gestori, supervisori, operai e admin. */
+    public function createFuoriSede(User $user): bool
+    {
+        return $user->isAdmin() || $user->isGestore() || $user->hasAnyRole(['admin', 'gestore', 'operaio']);
     }
 
     public function update(User $user, Segnalazione $segnalazione): bool
@@ -88,7 +94,9 @@ class SegnalazionePolicy
             return $user->id_impresa !== null && $segnalazione->appalto?->id_impresa === $user->id_impresa;
         }
 
-        return $user->hasRole('operaio') && $this->view($user, $segnalazione);
+        // Solo chi ha il lavoro: l'operaio vede anche quello che ha segnalato lui (1.0.33).
+        return $user->hasRole('operaio')
+            && Segnalazione::lavoroDi($user)->whereKey($segnalazione->getKey())->exists();
     }
 
     /** Chi ha il lavoro (operaio assegnato, caposquadra, ditta) lo rimanda al comune. */
@@ -153,6 +161,14 @@ class SegnalazionePolicy
             && Squadra::whereKey($segnalazione->id_squadra_assegnata)->where('id_caposquadra', $user->id)->exists();
     }
 
+    /** 1.0.33: l'operaio che ha il lavoro (o il caposquadra) lo passa a un collega. */
+    public function passa(User $user, Segnalazione $segnalazione): bool
+    {
+        return $user->hasRole('operaio')
+            && $segnalazione->statoEnum() === SegnalazioneStato::ASSEGNATA_OPERATORE
+            && $this->rimanda($user, $segnalazione);
+    }
+
     /** Il comune sollecita chi ha il lavoro. */
     public function sollecita(User $user, Segnalazione $segnalazione): bool
     {
@@ -170,7 +186,13 @@ class SegnalazionePolicy
      */
     public function aggiornaDalForm(User $user, Segnalazione $segnalazione): bool
     {
-        return ! $segnalazione->isChiusa() && $this->view($user, $segnalazione);
+        if ($segnalazione->isChiusa()) {
+            return false;
+        }
+
+        // Buca già segnalata da un altro (1.0.33): chi può segnalare in strada scrive lì anche se non la vedeva.
+        return $this->view($user, $segnalazione)
+            || ($segnalazione->isFuoriSede() && ! $segnalazione->flag_riservata && $this->createFuoriSede($user));
     }
 
     /**

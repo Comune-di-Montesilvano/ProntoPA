@@ -125,7 +125,7 @@
                         <td>{{ $s->data_segnalazione?->format('d/m/Y') }}</td>
                         <td>{{ $s->tipologia?->descrizione ?? '—' }}</td>
                         <td>{{ \Illuminate\Support\Str::limit($s->testo_segnalazione, 100) }}</td>
-                        <td>{{ $s->plesso?->nome ?? '—' }}</td>
+                        <td>{{ $s->doveLeggibile(nomeOriginale: true) ?? '—' }}</td>
                         <td>{{ $s->operatore?->name ?? '—' }}</td>
                         <td><span class="stato">{{ $s->statoEnum()->label() }}</span></td>
                     </tr>

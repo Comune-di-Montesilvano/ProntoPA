@@ -211,7 +211,7 @@ class TelegramWebhookController extends Controller
     /** Scadute o in scadenza entro 24 ore, le più vicine prima (come i filtri rapidi dell'elenco web). */
     private function handleScadenzeCommand(User $user): void
     {
-        $segnalazioni = Segnalazione::visibileA($user)
+        $segnalazioni = Segnalazione::lavoroDi($user)
             ->with(['stato'])
             ->aperte()
             ->where('id_stato_segnalazione', '!=', SegnalazioneStato::ATTESA_RISPOSTA->value)
@@ -233,7 +233,7 @@ class TelegramWebhookController extends Controller
 
     private function handleListCommand(User $user): void
     {
-        $segnalazioni = Segnalazione::visibileA($user)
+        $segnalazioni = Segnalazione::lavoroDi($user)
             ->with(['stato'])
             ->aperte()
             ->orderByDesc('data_segnalazione')
@@ -272,7 +272,7 @@ class TelegramWebhookController extends Controller
         (new \Illuminate\Database\Eloquent\Collection($segnalazioni->all()))->loadMissing(['plesso', 'stato']);
         $righe = $segnalazioni->map(fn (Segnalazione $s) => '#'.$s->id_segnalazione.' · '.$this->titolo($s, 60)."\n"
             .'   '.implode(' · ', array_unique(array_filter([
-                $s->plesso?->nomeLeggibile(),
+                $s->doveLeggibile(),
                 $s->stato?->descrizione,
                 $coda($s),
             ]))))->all();
@@ -326,7 +326,8 @@ class TelegramWebhookController extends Controller
             $segnalazione->appalto?->impresa ? 'Impresa: ' . $segnalazione->appalto->impresa->ragione_sociale : null,
             '',
             Str::limit($segnalazione->testo_segnalazione, 600),
-            $plesso || $segnalazione->ubicazione_tipo ? '' : null,
+            $plesso || $segnalazione->ubicazione_tipo || $segnalazione->isFuoriSede() ? '' : null,
+            $segnalazione->isFuoriSede() ? '📍 ' . $segnalazione->luogoLeggibile() : null,
             $plesso ? '📍 ' . $plesso->nomeLeggibile() . ($plesso->indirizzo ? ', ' . $plesso->indirizzo : '') : null,
             $segnalazione->ubicazione_tipo ? '🚪 ' . $segnalazione->label_ubicazione : null,
             $plesso?->recapiti ? '📞 ' . $plesso->recapiti : null,
@@ -545,7 +546,7 @@ class TelegramWebhookController extends Controller
 
     private function handlePrioritaCommand(User $user): void
     {
-        $segnalazioni = Segnalazione::visibileA($user)
+        $segnalazioni = Segnalazione::lavoroDi($user)
             ->with(['stato', 'tipologia'])
             ->aperte()
             ->orderByDesc('livello_priorita')
